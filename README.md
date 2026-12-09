@@ -88,6 +88,38 @@ python3 tool/generate_voice.py --backup nong9live-backup.json   # whole roster f
   and `[laughs]` are v3 audio tags.
 - Free-plan audio is for non-commercial use. Settings credits ElevenLabs.
 
+## Crews: shared stats in the cloud
+
+Sign in (Google or email) and create or join a **crew**; everyone in it sees
+the same runs, games, players and stats, on their phone or in a web browser.
+Or skip sign-in and use the app on one phone only, like before.
+
+- **Roles:** *Admin* (invites people, sets roles), *Scorekeeper* (creates runs
+  and games, keeps score, edits players), *Member* (sees everything, including
+  live scores, but can't change anything). The security rules in
+  `firestore.rules` enforce this on the server, not just in the app.
+- **Inviting:** Settings → Invite people → share the link
+  (`https://<project>.web.app/?join=CODE`) or the 6-letter code.
+- **Offline:** scoring works with no signal; changes sync when you reconnect.
+- **Bringing existing data:** when creating a crew you can upload what's
+  already on your phone.
+
+### Firebase setup (once)
+
+```bash
+firebase login                                  # or: firebase login --reauth
+flutterfire configure --project=<project-id> --platforms=android,web
+firebase deploy --only firestore:rules --project <project-id>
+flutter build web --release && firebase deploy --only hosting --project <project-id>
+```
+
+Then in the Firebase console → Authentication → Sign-in method, turn on
+**Google** and **Email/Password**. For Google sign-in on Android, add the
+signing key's SHA-1 (Project settings → Android app).
+
+Rules tests (local emulator, no project needed):
+`cd tool/rules-test && npm install && npm test`.
+
 ## Customizing
 
 - **Sounds:** edit the recipes in `tool/generate_sounds.py`, then
