@@ -223,22 +223,25 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
         children: [
           Row(
             children: [
-              for (var i = 0; i < 2; i++) ...[
-                if (i == 1) const SizedBox(width: 10),
-                Expanded(child: _teamHeader(i)),
-              ],
+              for (var i = 0; i < 2; i++) ...[if (i == 1) const SizedBox(width: 10), Expanded(child: _teamHeader(i))],
             ],
           ),
           const SizedBox(height: 12),
           Row(
             children: [
-              Text('Players per team', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurfaceVariant)),
+              Text(
+                'Players per team',
+                style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurfaceVariant),
+              ),
               const Spacer(),
               IconButton.filledTonal(
                 onPressed: _size > 1 ? () => setState(() => _size--) : null,
                 icon: const Icon(Icons.remove_rounded),
               ),
-              SizedBox(width: 44, child: Center(child: Text('$_size', style: scoreStyle(26)))),
+              SizedBox(
+                width: 44,
+                child: Center(child: Text('$_size', style: scoreStyle(26))),
+              ),
               IconButton.filledTonal(
                 onPressed: _size < 12 ? () => setState(() => _size++) : null,
                 icon: const Icon(Icons.add_rounded),
@@ -379,7 +382,12 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: Text(t.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleLarge),
+                        child: Text(
+                          t.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
                       ),
                       Icon(Icons.edit_rounded, size: 14, color: cs.onSurfaceVariant),
                     ],
@@ -424,10 +432,7 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
           alignment: Alignment.center,
           child: Text(
             team.name.characters.first.toUpperCase(),
-            style: TextStyle(
-              fontWeight: FontWeight.w900,
-              color: selected ? team.onColor : cs.onSurfaceVariant,
-            ),
+            style: TextStyle(fontWeight: FontWeight.w900, color: selected ? team.onColor : cs.onSurfaceVariant),
           ),
         ),
       );
@@ -438,7 +443,10 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
       child: Container(
         decoration: BoxDecoration(
           border: Border(
-            left: BorderSide(width: 5, color: t == null ? Colors.transparent : visibleTeamColorIn(context, _teams[t].color)),
+            left: BorderSide(
+              width: 5,
+              color: t == null ? Colors.transparent : visibleTeamColorIn(context, _teams[t].color),
+            ),
           ),
         ),
         padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
@@ -454,7 +462,10 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
                   Row(
                     children: [
                       if (p.positionLabel.isNotEmpty) ...[
-                        Text(p.positionLabel, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                        Text(
+                          p.positionLabel,
+                          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5, fontWeight: FontWeight.w700),
+                        ),
                         const SizedBox(width: 8),
                       ],
                       Text('OVR ${p.overall}', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5)),
@@ -485,9 +496,12 @@ class _RulesEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     Widget label(String s) => Padding(
-          padding: const EdgeInsets.only(bottom: 8, top: 14),
-          child: Text(s, style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurfaceVariant)),
-        );
+      padding: const EdgeInsets.only(bottom: 8, top: 14),
+      child: Text(
+        s,
+        style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurfaceVariant),
+      ),
+    );
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),

@@ -28,11 +28,13 @@ class _PlayersScreenState extends State<PlayersScreen> {
     final all = _showArchived ? store.allPlayers : store.players;
     final q = _query.toLowerCase();
     final players = all
-        .where((p) =>
-            q.isEmpty ||
-            p.name.toLowerCase().contains(q) ||
-            (p.nickname?.toLowerCase().contains(q) ?? false) ||
-            '${p.jerseyNumber ?? ''}' == q)
+        .where(
+          (p) =>
+              q.isEmpty ||
+              p.name.toLowerCase().contains(q) ||
+              (p.nickname?.toLowerCase().contains(q) ?? false) ||
+              '${p.jerseyNumber ?? ''}' == q,
+        )
         .toList();
     final hasArchived = store.allPlayers.any((p) => p.archived);
 
@@ -48,22 +50,28 @@ class _PlayersScreenState extends State<PlayersScreen> {
             ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlayerEditScreen())),
-        icon: const Icon(Icons.person_add_alt_1_rounded),
-        label: const Text('Add player'),
-      ),
+      floatingActionButton: store.canEdit
+          ? FloatingActionButton.extended(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlayerEditScreen())),
+              icon: const Icon(Icons.person_add_alt_1_rounded),
+              label: const Text('Add player'),
+            )
+          : null,
       body: all.isEmpty
           ? EmptyState(
               emoji: '👟',
               title: 'Build your roster',
-              message: 'Add everyone in your run. Each player gets a card with position, size, '
+              message:
+                  'Add everyone in your run. Each player gets a card with position, size, '
                   'strengths & weaknesses, and stats that build up every week.',
-              action: FilledButton.icon(
-                icon: const Icon(Icons.person_add_alt_1_rounded),
-                label: const Text('Add first player'),
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlayerEditScreen())),
-              ),
+              action: store.canEdit
+                  ? FilledButton.icon(
+                      icon: const Icon(Icons.person_add_alt_1_rounded),
+                      label: const Text('Add first player'),
+                      onPressed: () =>
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => const PlayerEditScreen())),
+                    )
+                  : null,
             )
           : CustomScrollView(
               slivers: [
@@ -71,7 +79,10 @@ class _PlayersScreenState extends State<PlayersScreen> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     child: TextField(
-                      decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Search name, nickname or #'),
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search_rounded),
+                        hintText: 'Search name, nickname or #',
+                      ),
                       onChanged: (v) => setState(() => _query = v.trim()),
                     ),
                   ),
@@ -190,14 +201,17 @@ class _PlayerCard extends StatelessWidget {
   }
 
   Widget _mini(String label, String value, ColorScheme cs) => Expanded(
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Column(
-            children: [
-              Text(value, style: scoreStyle(20, weight: FontWeight.w800)),
-              Text(label, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: cs.onSurfaceVariant)),
-            ],
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Column(
+        children: [
+          Text(value, style: scoreStyle(20, weight: FontWeight.w800)),
+          Text(
+            label,
+            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: cs.onSurfaceVariant),
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 }

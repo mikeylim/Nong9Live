@@ -17,13 +17,23 @@ class PlayerAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Rebuild when a photo is added, e.g. synced down from the cloud.
+    return ValueListenableBuilder<int>(valueListenable: PhotoStore.changes, builder: (context, _, _) => _build(context));
+  }
+
+  Widget _build(BuildContext context) {
     final p = player;
-    final photo = PhotoStore.fileFor(p?.photoPath);
+    final photo = PhotoStore.imageFor(p?.photoPath);
     final color = p?.color ?? Colors.grey;
     Widget inner;
     if (photo != null) {
       inner = ClipOval(
-        child: Image.file(photo, width: size, height: size, fit: BoxFit.cover, cacheWidth: (size * 3).round()),
+        child: Image(
+          image: ResizeImage(photo, width: (size * 3).round()),
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+        ),
       );
     } else if (p?.avatar != null) {
       inner = AvatarView(spec: p!.avatar!, size: size, background: color, number: p.jerseyNumber);

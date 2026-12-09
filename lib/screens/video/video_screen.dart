@@ -140,7 +140,9 @@ class _VideoScreenState extends State<VideoScreen> {
                               selected: v.id == video.id,
                               onSelected: (_) => Navigator.pushReplacement(
                                 context,
-                                MaterialPageRoute(builder: (_) => VideoScreen(dayId: day.id, videoLinkId: v.id)),
+                                MaterialPageRoute(
+                                  builder: (_) => VideoScreen(dayId: day.id, videoLinkId: v.id),
+                                ),
                               ),
                             ),
                           ),
@@ -209,6 +211,15 @@ class _VideoScreenState extends State<VideoScreen> {
   }
 
   Widget _syncCard(VideoLink video, ColorScheme cs) {
+    if (!video.isSynced && !_store.canEdit) {
+      return Card(
+        child: ListTile(
+          leading: const Icon(Icons.link_off_rounded),
+          title: const Text('Not synced yet', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('Once a scorekeeper syncs this video, every play below jumps to its moment.'),
+        ),
+      );
+    }
     if (video.isSynced) {
       final zero = DateTime.fromMillisecondsSinceEpoch(video.anchorMs!);
       return Card(
@@ -216,7 +227,7 @@ class _VideoScreenState extends State<VideoScreen> {
           leading: const Icon(Icons.link_rounded, color: AppColors.win),
           title: const Text('Synced with the scoresheet', style: TextStyle(fontWeight: FontWeight.w700)),
           subtitle: Text('Video starts at ${formatTime(zero)}. Tap a play to jump there.'),
-          trailing: TextButton(onPressed: _sync, child: const Text('Re-sync')),
+          trailing: _store.canEdit ? TextButton(onPressed: _sync, child: const Text('Re-sync')) : null,
         ),
       );
     }
@@ -255,8 +266,15 @@ class _VideoScreenState extends State<VideoScreen> {
             const SizedBox(width: 4),
             TeamSwatch(color: g.teams[1].color, size: 12),
             const SizedBox(width: 8),
-            Text(g.title.toUpperCase(),
-                style: TextStyle(fontFamily: displayFont, fontWeight: FontWeight.w800, fontSize: 16, color: cs.onSurfaceVariant)),
+            Text(
+              g.title.toUpperCase(),
+              style: TextStyle(
+                fontFamily: displayFont,
+                fontWeight: FontWeight.w800,
+                fontSize: 16,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
             const Spacer(),
             if (g.startedAt != null && video.secondsAt(g.startedAt!) != null)
               TextButton.icon(
@@ -274,7 +292,9 @@ class _VideoScreenState extends State<VideoScreen> {
       if (e.type == EventType.assist && e.linkedId != null) continue;
       if (_playerFilter != null && e.playerId != _playerFilter) {
         // keep assists by the filtered player visible through their shot
-        final assist = events.where((x) => x.linkedId == e.id && x.type == EventType.assist && x.playerId == _playerFilter);
+        final assist = events.where(
+          (x) => x.linkedId == e.id && x.type == EventType.assist && x.playerId == _playerFilter,
+        );
         if (assist.isEmpty) continue;
       }
       final highlight = e.points > 0 || e.airball || e.type == EventType.block || e.type == EventType.steal;
@@ -305,32 +325,39 @@ class _VideoScreenState extends State<VideoScreen> {
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(formatVideoTime(sec), style: const TextStyle(color: AppColors.orange, fontWeight: FontWeight.w800)),
+                      Text(
+                        formatVideoTime(sec),
+                        style: const TextStyle(color: AppColors.orange, fontWeight: FontWeight.w800),
+                      ),
                       const SizedBox(width: 4),
                       const Icon(Icons.play_circle_fill_rounded, color: AppColors.orange),
                     ],
                   ),
             onTap: sec != null ? () => _seek(sec) : () => toast(context, 'Sync the video first to jump to plays.'),
-            onLongPress: () async {
-              final ok = await confirm(
-                context,
-                title: 'Sync to this play?',
-                message: 'Use this if the video is paused exactly at this play.',
-                confirmLabel: 'Sync here',
-              );
-              if (!ok) return;
-              final t = await _yt.currentTime;
-              _setAnchor(e.at, t);
-            },
+            onLongPress: !_store.canEdit
+                ? null
+                : () async {
+                    final ok = await confirm(
+                      context,
+                      title: 'Sync to this play?',
+                      message: 'Use this if the video is paused exactly at this play.',
+                      confirmLabel: 'Sync here',
+                    );
+                    if (!ok) return;
+                    final t = await _yt.currentTime;
+                    _setAnchor(e.at, t);
+                  },
           ),
         ),
       );
     }
     if (shown == 0) {
-      out.add(Padding(
-        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-        child: Text('No matching plays.', style: TextStyle(color: cs.onSurfaceVariant)),
-      ));
+      out.add(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Text('No matching plays.', style: TextStyle(color: cs.onSurfaceVariant)),
+        ),
+      );
     }
     return out;
   }
@@ -351,7 +378,10 @@ class _SyncSheet extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           children: [
-            Text('What happens at ${formatVideoTime(videoSeconds.floor())}?', style: Theme.of(context).textTheme.headlineSmall),
+            Text(
+              'What happens at ${formatVideoTime(videoSeconds.floor())}?',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
             const SizedBox(height: 4),
             Text('Pick the moment the video is paused on.', style: TextStyle(color: cs.onSurfaceVariant)),
             const SizedBox(height: 12),

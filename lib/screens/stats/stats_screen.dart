@@ -78,10 +78,7 @@ class _StatsScreenState extends State<StatsScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-              child: Text(
-                _cat.label,
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
+              child: Text(_cat.label, style: Theme.of(context).textTheme.headlineMedium),
             ),
           ),
           if (rows.isEmpty)
@@ -97,7 +94,9 @@ class _StatsScreenState extends State<StatsScreen> {
               ),
             )
           else ...[
-            SliverToBoxAdapter(child: _Podium(rows: rows.take(3).toList(), cat: _cat, onTap: _open)),
+            SliverToBoxAdapter(
+              child: _Podium(rows: rows.take(3).toList(), cat: _cat, onTap: _open),
+            ),
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               sliver: SliverList.builder(
@@ -113,7 +112,10 @@ class _StatsScreenState extends State<StatsScreen> {
                         children: [
                           SizedBox(
                             width: 26,
-                            child: Text('${i + 4}', style: scoreStyle(18, color: cs.onSurfaceVariant, weight: FontWeight.w800)),
+                            child: Text(
+                              '${i + 4}',
+                              style: scoreStyle(18, color: cs.onSurfaceVariant, weight: FontWeight.w800),
+                            ),
                           ),
                           PlayerAvatar(player: r.player, size: 36),
                         ],
@@ -198,10 +200,7 @@ class _Podium extends StatelessWidget {
         children: [
           for (final rank in order)
             Expanded(
-              child: GestureDetector(
-                onTap: () => onTap(rows[rank].player.id),
-                child: _step(context, rows[rank], rank),
-              ),
+              child: GestureDetector(onTap: () => onTap(rows[rank].player.id), child: _step(context, rows[rank], rank)),
             ),
         ],
       ),
@@ -223,7 +222,12 @@ class _Podium extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
         ),
-        Text(cat.detail(r.line), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant)),
+        Text(
+          cat.detail(r.line),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+        ),
         const SizedBox(height: 6),
         Container(
           height: heights[rank],
@@ -241,7 +245,10 @@ class _Podium extends StatelessWidget {
           child: Column(
             children: [
               Text(cat.format(r.value), style: scoreStyle(rank == 0 ? 30 : 24, color: cs.onSurface)),
-              Text(cat.short, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: cs.onSurfaceVariant)),
+              Text(
+                cat.short,
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: cs.onSurfaceVariant),
+              ),
             ],
           ),
         ),

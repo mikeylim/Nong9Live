@@ -11,6 +11,7 @@ import '../../models/player.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/game_widgets.dart';
+import '../game/game_summary_screen.dart';
 import '../game/live_game_screen.dart';
 import '../players/player_detail_screen.dart';
 import '../settings/settings_screen.dart';
@@ -34,7 +35,9 @@ class RunsScreen extends StatelessWidget {
       bottom: false,
       child: CustomScrollView(
         slivers: [
-          SliverToBoxAdapter(child: _Header(crewName: store.settings.crewName, now: now)),
+          SliverToBoxAdapter(
+            child: _Header(crewName: store.settings.crewName, now: now),
+          ),
           if (live != null)
             SliverToBoxAdapter(
               child: Padding(
@@ -46,12 +49,14 @@ class RunsScreen extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: today == null
-                  ? _StartCard(hasPlayers: store.players.isNotEmpty)
+                  ? (store.canEdit ? _StartCard(hasPlayers: store.players.isNotEmpty) : const _NoRunYetCard())
                   : _TodayCard(day: today),
             ),
           ),
           if (store.allGames.any((g) => g.isFinished))
-            SliverToBoxAdapter(child: _Highlights(store: store, stats: stats)),
+            SliverToBoxAdapter(
+              child: _Highlights(store: store, stats: stats),
+            ),
           if (history.isNotEmpty) ...[
             const SliverToBoxAdapter(child: SectionHeader('History')),
             SliverPadding(
@@ -88,7 +93,12 @@ class _Header extends StatelessWidget {
               children: [
                 Text(
                   formatDayLong(now).toUpperCase(),
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, letterSpacing: 1.1, color: cs.onSurfaceVariant),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.1,
+                    color: cs.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Row(
@@ -134,7 +144,12 @@ class _LiveBanner extends StatelessWidget {
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveGameScreen(gameId: gameId))),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => store.canEdit ? LiveGameScreen(gameId: gameId) : GameSummaryScreen(gameId: gameId),
+          ),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
@@ -144,7 +159,10 @@ class _LiveBanner extends StatelessWidget {
                 children: [
                   const LivePill(),
                   const SizedBox(height: 6),
-                  Text(game.title, style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
+                  Text(
+                    game.title,
+                    style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700),
+                  ),
                 ],
               ),
               const SizedBox(width: 16),
@@ -174,6 +192,40 @@ class _LiveBanner extends StatelessWidget {
   }
 }
 
+/// For members who can't start runs themselves.
+class _NoRunYetCard extends StatelessWidget {
+  const _NoRunYetCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Row(
+          children: [
+            const Text('🏀', style: TextStyle(fontSize: 36)),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('No run today yet', style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 2),
+                  Text(
+                    "When a scorekeeper starts today's run, games and scores show up here live.",
+                    style: TextStyle(color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _StartCard extends StatelessWidget {
   const _StartCard({required this.hasPlayers});
   final bool hasPlayers;
@@ -188,7 +240,9 @@ class _StartCard extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [Color(0xFFFF8A3D), AppColors.orangeDeep],
         ),
-        boxShadow: [BoxShadow(color: AppColors.orange.withValues(alpha: 0.35), blurRadius: 24, offset: const Offset(0, 10))],
+        boxShadow: [
+          BoxShadow(color: AppColors.orange.withValues(alpha: 0.35), blurRadius: 24, offset: const Offset(0, 10)),
+        ],
       ),
       padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
       child: Stack(
@@ -223,7 +277,10 @@ class _StartCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: AppColors.orangeDeep),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: AppColors.orangeDeep,
+                      ),
                       icon: Icon(hasPlayers ? Icons.play_arrow_rounded : Icons.person_add_alt_1_rounded),
                       label: Text(hasPlayers ? "Start today's run" : 'Add players'),
                       onPressed: () {
@@ -245,7 +302,8 @@ class _StartCard extends StatelessWidget {
                       final ok = await confirm(
                         context,
                         title: 'Load demo data?',
-                        message: 'Adds 12 sample players and 5 weeks of simulated games so you can explore. '
+                        message:
+                            'Adds 12 sample players and 5 weeks of simulated games so you can explore. '
                             'You can erase it later in Settings.',
                         confirmLabel: 'Load demo',
                       );
@@ -290,25 +348,29 @@ class _TodayCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
-              if (day.location != null)
-                Text(day.location!, style: Theme.of(context).textTheme.titleLarge),
+              if (day.location != null) Text(day.location!, style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 6),
               Row(
                 children: [
                   Expanded(child: AvatarStack(players: attendees, size: 28, max: 8)),
-                  Text('${attendees.length} players', style: TextStyle(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600)),
+                  Text(
+                    '${attendees.length} players',
+                    style: TextStyle(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
+                  ),
                 ],
               ),
               if (games.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 for (final g in games) _MiniScore(box: stats.boxScore(g)),
               ],
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                icon: const Icon(Icons.add_rounded),
-                label: Text(games.isEmpty ? 'Start game 1' : 'New game'),
-                onPressed: () => openNewGame(context, day),
-              ),
+              if (store.canEdit) ...[
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(games.isEmpty ? 'Start game 1' : 'New game'),
+                  onPressed: () => openNewGame(context, day),
+                ),
+              ],
             ],
           ),
         ),
@@ -326,17 +388,20 @@ class _MiniScore extends StatelessWidget {
     final g = box.game;
     final cs = Theme.of(context).colorScheme;
     TextStyle s(int t) => scoreStyle(
-          20,
-          weight: box.winner == t ? FontWeight.w900 : FontWeight.w700,
-          color: box.winner != null && box.winner != t ? cs.onSurfaceVariant : cs.onSurface,
-        );
+      20,
+      weight: box.winner == t ? FontWeight.w900 : FontWeight.w700,
+      color: box.winner != null && box.winner != t ? cs.onSurfaceVariant : cs.onSurface,
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         children: [
           SizedBox(
             width: 64,
-            child: Text(g.title, style: TextStyle(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600, fontSize: 13)),
+            child: Text(
+              g.title,
+              style: TextStyle(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600, fontSize: 13),
+            ),
           ),
           TeamSwatch(color: g.teams[0].color, size: 12),
           const SizedBox(width: 6),
@@ -366,22 +431,26 @@ class _Highlights extends StatelessWidget {
       final mvp = store.player(stats.dayMvp(lastDay.id));
       final line = mvp == null ? null : stats.dayTotals(lastDay.id)[mvp.id];
       if (mvp != null && line != null) {
-        cards.add(_HighlightCard(
-          emoji: '👑',
-          label: 'Last run MVP',
-          player: mvp,
-          value: '${line.pts} PTS · ${line.wins}-${line.losses}',
-        ));
+        cards.add(
+          _HighlightCard(
+            emoji: '👑',
+            label: 'Last run MVP',
+            player: mvp,
+            value: '${line.pts} PTS · ${line.wins}-${line.losses}',
+          ),
+        );
       }
     }
     final scorers = stats.leaders(StatCategory.points);
     if (scorers.isNotEmpty) {
-      cards.add(_HighlightCard(
-        emoji: '🏀',
-        label: 'Scoring leader',
-        player: scorers.first.player,
-        value: '${formatAvg(scorers.first.value)} PPG',
-      ));
+      cards.add(
+        _HighlightCard(
+          emoji: '🏀',
+          label: 'Scoring leader',
+          player: scorers.first.player,
+          value: '${formatAvg(scorers.first.value)} PPG',
+        ),
+      );
     }
     Player? hot;
     var hotN = 1;
@@ -400,12 +469,14 @@ class _Highlights extends StatelessWidget {
     }
     final dimes = stats.leaders(StatCategory.assists);
     if (dimes.isNotEmpty) {
-      cards.add(_HighlightCard(
-        emoji: '🎯',
-        label: 'Dime dropper',
-        player: dimes.first.player,
-        value: '${formatAvg(dimes.first.value)} APG',
-      ));
+      cards.add(
+        _HighlightCard(
+          emoji: '🎯',
+          label: 'Dime dropper',
+          player: dimes.first.player,
+          value: '${formatAvg(dimes.first.value)} APG',
+        ),
+      );
     }
     if (cards.isEmpty) return const SizedBox.shrink();
     return Column(
@@ -442,10 +513,8 @@ class _HighlightCard extends StatelessWidget {
       child: Card(
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => PlayerDetailScreen(playerId: player.id)),
-          ),
+          onTap: () =>
+              Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerDetailScreen(playerId: player.id))),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -460,7 +529,12 @@ class _HighlightCard extends StatelessWidget {
                         label.toUpperCase(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.7, color: cs.onSurfaceVariant),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.7,
+                          color: cs.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],
@@ -468,8 +542,16 @@ class _HighlightCard extends StatelessWidget {
                 const Spacer(),
                 PlayerAvatar(player: player, size: 38),
                 const SizedBox(height: 6),
-                Text(player.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
-                Text(value, style: const TextStyle(color: AppColors.orange, fontWeight: FontWeight.w700, fontSize: 13)),
+                Text(
+                  player.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text(
+                  value,
+                  style: const TextStyle(color: AppColors.orange, fontWeight: FontWeight.w700, fontSize: 13),
+                ),
               ],
             ),
           ),
@@ -507,7 +589,12 @@ class _GameDayCard extends StatelessWidget {
                   children: [
                     Text(
                       formatDayShort(day.date).split(' ').first.toUpperCase(),
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.orange, letterSpacing: 0.8),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.orange,
+                        letterSpacing: 0.8,
+                      ),
                     ),
                     Text('${day.date.day}', style: scoreStyle(28)),
                   ],
@@ -520,12 +607,7 @@ class _GameDayCard extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Expanded(
-                          child: Text(
-                            relativeDay(day.date),
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
+                        Expanded(child: Text(relativeDay(day.date), style: Theme.of(context).textTheme.titleMedium)),
                         if (day.videos.isNotEmpty) ...[
                           const Icon(Icons.smart_display_rounded, color: Color(0xFFFF0033), size: 20),
                           const SizedBox(width: 4),
@@ -548,7 +630,10 @@ class _GameDayCard extends StatelessWidget {
                         children: [
                           const Icon(Icons.star_rounded, color: AppColors.gold, size: 16),
                           const SizedBox(width: 4),
-                          Text('Day MVP: ${mvp.displayName}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                          Text(
+                            'Day MVP: ${mvp.displayName}',
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
                         ],
                       ),
                     ],

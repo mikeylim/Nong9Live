@@ -16,8 +16,30 @@ String newId() => _uuid.v4();
 
 DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
+enum ChangeKind { player, gameDay, game, settings }
+
+/// A local edit, announced so the cloud sync can push it.
+@immutable
+class StoreChange {
+  const StoreChange(this.kind, this.id);
+  final ChangeKind kind;
+  final String id;
+  String get key => '${kind.name}/$id';
+
+  @override
+  bool operator ==(Object other) => other is StoreChange && other.kind == kind && other.id == id;
+  @override
+  int get hashCode => Object.hash(kind, id);
+  @override
+  String toString() => 'StoreChange($key)';
+}
+
 /// Single source of truth. Everything lives in memory (a pickup group's
 /// history is small) and every change is written through to Hive as JSON.
+///
+/// Local edits are announced on [changes]; edits that arrive from the cloud
+/// go through the `remote*` methods, which update the data without
+/// announcing it again (that would echo it straight back to the cloud).
 class AppStore extends ChangeNotifier {
   AppStore._(this._playersBox, this._daysBox, this._gamesBox, this._eventsBox, this._metaBox);
 
@@ -36,15 +58,34 @@ class AppStore extends ChangeNotifier {
   final Map<String, List<GameEvent>> _events = {};
   AppSettings settings = AppSettings();
 
+  final _changes = StreamController<StoreChange>.broadcast(sync: true);
+
+  /// Every local edit, as it happens.
+  Stream<StoreChange> get changes => _changes.stream;
+
   int _revision = 0;
+  int _batchDepth = 0;
+  bool _batchDirty = false;
+  bool _canEdit = true;
 
   /// Bumped on every change; lets derived data (stats) cache safely.
   int get revision => _revision;
 
-  /// Call after `Hive.initFlutter()`. [inMemory] keeps nothing on disk (tests).
-  static Future<AppStore> open({bool inMemory = false}) async {
-    Future<Box<String>> box(String name) =>
-        Hive.openBox<String>(name, bytes: inMemory ? Uint8List(0) : null);
+  /// False for crew members who can only view (the UI hides editing).
+  bool get canEdit => _canEdit;
+  void setCanEdit(bool value) {
+    if (value == _canEdit) return;
+    _canEdit = value;
+    notifyListeners();
+  }
+
+  /// Call after `Hive.initFlutter()`. [inMemory] keeps nothing on disk;
+  /// [namespace] keeps a crew's data apart from this phone's own data.
+  static Future<AppStore> open({bool inMemory = false, String? namespace}) async {
+    Future<Box<String>> box(String base) => Hive.openBox<String>(
+          namespace == null ? base : '${base}_$namespace',
+          bytes: inMemory ? Uint8List(0) : null,
+        );
     final store = AppStore._(
       await box('players'),
       await box('gameDays'),
@@ -81,13 +122,44 @@ class AppStore extends ChangeNotifier {
     if (rawSettings != null) settings = AppSettings.fromJson(dec(rawSettings));
   }
 
+  /// Whether anything is stored yet.
+  bool get isEmpty => _players.isEmpty && _days.isEmpty && _games.isEmpty;
+
   void _changed() {
     _revision++;
+    if (_batchDepth > 0) {
+      _batchDirty = true;
+      return;
+    }
     notifyListeners();
+  }
+
+  void _emit(ChangeKind kind, String id) {
+    if (_changes.hasListener) _changes.add(StoreChange(kind, id));
+  }
+
+  /// Applies many changes with a single UI refresh at the end.
+  void batch(void Function() fn) {
+    _batchDepth++;
+    try {
+      fn();
+    } finally {
+      _batchDepth--;
+      if (_batchDepth == 0 && _batchDirty) {
+        _batchDirty = false;
+        notifyListeners();
+      }
+    }
   }
 
   void _put(Box<String> box, String id, Map<String, dynamic> json) {
     unawaited(box.put(id, jsonEncode(json)));
+  }
+
+  @override
+  void dispose() {
+    _changes.close();
+    super.dispose();
   }
 
   // ------------------------------------------------------------- settings
@@ -95,6 +167,7 @@ class AppStore extends ChangeNotifier {
   void saveSettings() {
     _put(_metaBox, 'settings', settings.toJson());
     _changed();
+    _emit(ChangeKind.settings, 'crew');
   }
 
   // -------------------------------------------------------------- players
@@ -111,6 +184,7 @@ class AppStore extends ChangeNotifier {
     _players[p.id] = p;
     _put(_playersBox, p.id, p.toJson());
     _changed();
+    _emit(ChangeKind.player, p.id);
   }
 
   /// Whether a player appears in any game (then we archive instead of delete
@@ -127,10 +201,18 @@ class AppStore extends ChangeNotifier {
     }
     _players.remove(id);
     unawaited(_playersBox.delete(id));
+    final touchedDays = <String>[];
     for (final d in _days.values) {
-      if (d.attendeeIds.remove(id)) _put(_daysBox, d.id, d.toJson());
+      if (d.attendeeIds.remove(id)) {
+        _put(_daysBox, d.id, d.toJson());
+        touchedDays.add(d.id);
+      }
     }
     _changed();
+    _emit(ChangeKind.player, id);
+    for (final d in touchedDays) {
+      _emit(ChangeKind.gameDay, d);
+    }
   }
 
   // ------------------------------------------------------------ game days
@@ -159,9 +241,10 @@ class AppStore extends ChangeNotifier {
       location: location?.trim().isEmpty == true ? null : location?.trim(),
       attendeeIds: attendeeIds,
     );
-    if (day.location != null) {
+    if (day.location != null && day.location != settings.lastLocation) {
       settings.lastLocation = day.location;
       _put(_metaBox, 'settings', settings.toJson());
+      _emit(ChangeKind.settings, 'crew');
     }
     saveGameDay(day);
     return day;
@@ -171,15 +254,21 @@ class AppStore extends ChangeNotifier {
     _days[d.id] = d;
     _put(_daysBox, d.id, d.toJson());
     _changed();
+    _emit(ChangeKind.gameDay, d.id);
   }
 
   void deleteGameDay(String id) {
-    for (final g in gamesFor(id)) {
+    final games = gamesFor(id);
+    for (final g in games) {
       _deleteGameData(g.id);
     }
     _days.remove(id);
     unawaited(_daysBox.delete(id));
     _changed();
+    for (final g in games) {
+      _emit(ChangeKind.game, g.id);
+    }
+    _emit(ChangeKind.gameDay, id);
   }
 
   // ---------------------------------------------------------------- games
@@ -218,6 +307,7 @@ class AppStore extends ChangeNotifier {
     _games[g.id] = g;
     _put(_gamesBox, g.id, g.toJson());
     _changed();
+    _emit(ChangeKind.game, g.id);
   }
 
   void finishGame(Game g) {
@@ -237,9 +327,8 @@ class AppStore extends ChangeNotifier {
   }
 
   void _deleteGameData(String gameId) {
-    for (final e in _events.remove(gameId) ?? const <GameEvent>[]) {
-      unawaited(_eventsBox.delete(e.id));
-    }
+    final events = _events.remove(gameId) ?? const <GameEvent>[];
+    if (events.isNotEmpty) unawaited(_eventsBox.deleteAll(events.map((e) => e.id)));
     _games.remove(gameId);
     unawaited(_gamesBox.delete(gameId));
   }
@@ -247,6 +336,7 @@ class AppStore extends ChangeNotifier {
   void deleteGame(String gameId) {
     _deleteGameData(gameId);
     _changed();
+    _emit(ChangeKind.game, gameId);
   }
 
   // --------------------------------------------------------------- events
@@ -261,6 +351,7 @@ class AppStore extends ChangeNotifier {
     }
     _put(_eventsBox, e.id, e.toJson());
     _changed();
+    _emit(ChangeKind.game, e.gameId);
   }
 
   /// Removes an event plus anything linked to it (e.g. the assist on a shot).
@@ -273,6 +364,7 @@ class AppStore extends ChangeNotifier {
       unawaited(_eventsBox.delete(x.id));
     }
     _changed();
+    _emit(ChangeKind.game, e.gameId);
   }
 
   /// Undo the latest primary event (and its linked assist/rebound).
@@ -287,6 +379,59 @@ class AppStore extends ChangeNotifier {
     return target;
   }
 
+  // ------------------------------------------------------- remote changes
+  // Changes that came from the cloud: stored and shown, never re-announced.
+
+  void remotePutPlayer(Player p) {
+    _players[p.id] = p;
+    _put(_playersBox, p.id, p.toJson());
+    _changed();
+  }
+
+  void remoteDeletePlayer(String id) {
+    if (_players.remove(id) == null) return;
+    unawaited(_playersBox.delete(id));
+    _changed();
+  }
+
+  void remotePutGameDay(GameDay d) {
+    _days[d.id] = d;
+    _put(_daysBox, d.id, d.toJson());
+    _changed();
+  }
+
+  void remoteDeleteGameDay(String id) {
+    if (_days.remove(id) == null) return;
+    unawaited(_daysBox.delete(id));
+    _changed();
+  }
+
+  /// Replaces a game and its whole play-by-play.
+  void remotePutGame(Game g, List<GameEvent> events) {
+    final old = _events[g.id] ?? const <GameEvent>[];
+    final keep = {for (final e in events) e.id};
+    final gone = old.where((e) => !keep.contains(e.id)).map((e) => e.id).toList();
+    if (gone.isNotEmpty) unawaited(_eventsBox.deleteAll(gone));
+    _games[g.id] = g;
+    _events[g.id] = [...events]..sort((a, b) => a.at.compareTo(b.at));
+    _put(_gamesBox, g.id, g.toJson());
+    unawaited(_eventsBox.putAll({for (final e in events) e.id: jsonEncode(e.toJson())}));
+    _changed();
+  }
+
+  void remoteDeleteGame(String id) {
+    if (!_games.containsKey(id)) return;
+    _deleteGameData(id);
+    _changed();
+  }
+
+  /// Crew-wide settings (name, default rules...) changed elsewhere.
+  void remoteCrewSettings(Map<String, dynamic> crew) {
+    settings.applyCrewJson(crew);
+    _put(_metaBox, 'settings', settings.toJson());
+    _changed();
+  }
+
   // --------------------------------------------------------------- backup
 
   Map<String, dynamic> toBackup() => {
@@ -298,6 +443,12 @@ class AppStore extends ChangeNotifier {
         'gameDays': _days.values.map((d) => d.toJson()).toList(),
         'games': _games.values.map((g) => g.toJson()).toList(),
         'events': [for (final l in _events.values) ...l.map((e) => e.toJson())],
+      };
+
+  Set<StoreChange> _allKeys() => {
+        for (final id in _players.keys) StoreChange(ChangeKind.player, id),
+        for (final id in _days.keys) StoreChange(ChangeKind.gameDay, id),
+        for (final id in _games.keys) StoreChange(ChangeKind.game, id),
       };
 
   /// Replaces all data with a backup. Throws [FormatException] if invalid.
@@ -315,7 +466,8 @@ class AppStore extends ChangeNotifier {
     final newSettings =
         json['settings'] is Map ? AppSettings.fromJson((json['settings'] as Map).cast<String, dynamic>()) : settings;
 
-    await clearAll(notify: false);
+    final before = _allKeys();
+    await _clear();
     for (final p in players) {
       _players[p.id] = p;
     }
@@ -339,9 +491,14 @@ class AppStore extends ChangeNotifier {
     await _eventsBox.putAll({for (final e in events) e.id: enc(e.toJson())});
     await _metaBox.put('settings', enc(settings.toJson()));
     _changed();
+    // Announce everything new, plus whatever the backup no longer has.
+    for (final c in {...before, ..._allKeys()}) {
+      _emit(c.kind, c.id);
+    }
+    _emit(ChangeKind.settings, 'crew');
   }
 
-  Future<void> clearAll({bool notify = true}) async {
+  Future<void> _clear() async {
     _players.clear();
     _days.clear();
     _games.clear();
@@ -352,6 +509,15 @@ class AppStore extends ChangeNotifier {
       _gamesBox.clear(),
       _eventsBox.clear(),
     ]);
-    if (notify) _changed();
+  }
+
+  /// Deletes every player, run and game (in a crew: for everyone).
+  Future<void> clearAll() async {
+    final before = _allKeys();
+    await _clear();
+    _changed();
+    for (final c in before) {
+      _emit(c.kind, c.id);
+    }
   }
 }

@@ -31,7 +31,8 @@ class _PlayerEditScreenState extends State<PlayerEditScreen> {
     super.initState();
     final store = context.read<AppStore>();
     _metric = store.settings.metric;
-    _p = widget.existing?.copy() ??
+    _p =
+        widget.existing?.copy() ??
         Player(
           id: newId(),
           name: '',
@@ -71,10 +72,22 @@ class _PlayerEditScreenState extends State<PlayerEditScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(leading: const Icon(Icons.photo_camera_rounded), title: const Text('Take a photo'), onTap: () => Navigator.pop(ctx, 'camera')),
-            ListTile(leading: const Icon(Icons.photo_library_rounded), title: const Text('Choose from gallery'), onTap: () => Navigator.pop(ctx, 'gallery')),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_rounded),
+              title: const Text('Take a photo'),
+              onTap: () => Navigator.pop(ctx, 'camera'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_rounded),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(ctx, 'gallery'),
+            ),
             if (_p.photoPath != null)
-              ListTile(leading: const Icon(Icons.delete_outline_rounded), title: const Text('Remove photo'), onTap: () => Navigator.pop(ctx, 'remove')),
+              ListTile(
+                leading: const Icon(Icons.delete_outline_rounded),
+                title: const Text('Remove photo'),
+                onTap: () => Navigator.pop(ctx, 'remove'),
+              ),
           ],
         ),
       ),
@@ -99,11 +112,8 @@ class _PlayerEditScreenState extends State<PlayerEditScreen> {
     final result = await Navigator.push<AvatarEditResult>(
       context,
       MaterialPageRoute(
-        builder: (_) => AvatarEditorScreen(
-          initial: _p.avatar,
-          background: _p.color,
-          number: int.tryParse(_number.text.trim()),
-        ),
+        builder: (_) =>
+            AvatarEditorScreen(initial: _p.avatar, background: _p.color, number: int.tryParse(_number.text.trim())),
       ),
     );
     if (result == null || !mounted) return;
@@ -286,7 +296,10 @@ class _PlayerEditScreenState extends State<PlayerEditScreen> {
                 child: TextField(
                   controller: _h1,
                   keyboardType: TextInputType.number,
-                  decoration: InputDecoration(labelText: _metric ? 'Height' : 'Feet', suffixText: _metric ? 'cm' : 'ft'),
+                  decoration: InputDecoration(
+                    labelText: _metric ? 'Height' : 'Feet',
+                    suffixText: _metric ? 'cm' : 'ft',
+                  ),
                 ),
               ),
               if (!_metric) ...[
@@ -312,7 +325,10 @@ class _PlayerEditScreenState extends State<PlayerEditScreen> {
           const SizedBox(height: 12),
           Row(
             children: [
-              Text('Shoots', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurfaceVariant)),
+              Text(
+                'Shoots',
+                style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurfaceVariant),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: SegmentedButton<String>(
@@ -348,7 +364,10 @@ class _PlayerEditScreenState extends State<PlayerEditScreen> {
                   for (final a in Attribute.values)
                     Row(
                       children: [
-                        SizedBox(width: 96, child: Text(a.label, style: const TextStyle(fontWeight: FontWeight.w700))),
+                        SizedBox(
+                          width: 96,
+                          child: Text(a.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        ),
                         Expanded(
                           child: Slider(
                             value: (_p.ratings[a] ?? 5).toDouble(),
@@ -367,9 +386,19 @@ class _PlayerEditScreenState extends State<PlayerEditScreen> {
             ),
           ),
           const SectionHeader('Strengths', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
-          _TagPicker(selected: _p.strengths, color: AppColors.win, onChanged: () => setState(() {}), onCustom: () => _addCustom(_p.strengths)),
+          _TagPicker(
+            selected: _p.strengths,
+            color: AppColors.win,
+            onChanged: () => setState(() {}),
+            onCustom: () => _addCustom(_p.strengths),
+          ),
           const SectionHeader('Weaknesses', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
-          _TagPicker(selected: _p.weaknesses, color: AppColors.foul, onChanged: () => setState(() {}), onCustom: () => _addCustom(_p.weaknesses)),
+          _TagPicker(
+            selected: _p.weaknesses,
+            color: AppColors.foul,
+            onChanged: () => setState(() {}),
+            onCustom: () => _addCustom(_p.weaknesses),
+          ),
           const SectionHeader('About', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
           TextField(
             controller: _bio,

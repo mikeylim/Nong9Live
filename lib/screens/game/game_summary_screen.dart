@@ -150,34 +150,42 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
           appBar: AppBar(
             title: Text(g.title),
             actions: [
-              IconButton(tooltip: 'Share', icon: const Icon(Icons.ios_share_rounded), onPressed: () => _share(store, box)),
-              PopupMenuButton<String>(
-                onSelected: (v) async {
-                  if (v == 'reopen') {
-                    store.reopenGame(g);
-                    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => LiveGameScreen(gameId: g.id)));
-                  } else if (v == 'mvp') {
-                    _pickMvp(store, g);
-                  } else if (v == 'delete') {
-                    final ok = await confirm(
-                      context,
-                      title: 'Delete this game?',
-                      message: 'The score and every stat recorded in it will be removed.',
-                      confirmLabel: 'Delete',
-                      destructive: true,
-                    );
-                    if (ok && context.mounted) {
-                      Navigator.pop(context);
-                      store.deleteGame(g.id);
-                    }
-                  }
-                },
-                itemBuilder: (_) => [
-                  PopupMenuItem(value: 'reopen', child: Text(g.isLive ? 'Back to scoring' : 'Reopen & fix stats')),
-                  const PopupMenuItem(value: 'mvp', child: Text('Choose MVP')),
-                  const PopupMenuItem(value: 'delete', child: Text('Delete game')),
-                ],
+              IconButton(
+                tooltip: 'Share',
+                icon: const Icon(Icons.ios_share_rounded),
+                onPressed: () => _share(store, box),
               ),
+              if (store.canEdit)
+                PopupMenuButton<String>(
+                  onSelected: (v) async {
+                    if (v == 'reopen') {
+                      store.reopenGame(g);
+                      Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(builder: (_) => LiveGameScreen(gameId: g.id)),
+                      );
+                    } else if (v == 'mvp') {
+                      _pickMvp(store, g);
+                    } else if (v == 'delete') {
+                      final ok = await confirm(
+                        context,
+                        title: 'Delete this game?',
+                        message: 'The score and every stat recorded in it will be removed.',
+                        confirmLabel: 'Delete',
+                        destructive: true,
+                      );
+                      if (ok && context.mounted) {
+                        Navigator.pop(context);
+                        store.deleteGame(g.id);
+                      }
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(value: 'reopen', child: Text(g.isLive ? 'Back to scoring' : 'Reopen & fix stats')),
+                    const PopupMenuItem(value: 'mvp', child: Text('Choose MVP')),
+                    const PopupMenuItem(value: 'delete', child: Text('Delete game')),
+                  ],
+                ),
             ],
           ),
           body: ListView(
@@ -192,9 +200,11 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                 const SizedBox(height: 12),
                 FilledButton.tonalIcon(
                   icon: const Icon(Icons.smart_display_rounded, color: Color(0xFFFF0033)),
-                  label: Text(syncedForGame != null
-                      ? 'Watch this game (${formatVideoTime(syncedForGame.secondsAt(g.startedAt!)!)})'
-                      : 'Watch the video'),
+                  label: Text(
+                    syncedForGame != null
+                        ? 'Watch this game (${formatVideoTime(syncedForGame.secondsAt(g.startedAt!)!)})'
+                        : 'Watch the video',
+                  ),
                   onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -224,7 +234,7 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
               _PlayList(game: g, events: events, all: _allPlays),
             ],
           ),
-          bottomNavigationBar: g.isFinished
+          bottomNavigationBar: g.isFinished && store.canEdit
               ? SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -266,7 +276,9 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
         child: ListView(
           shrinkWrap: true,
           children: [
-            const ListTile(title: Text('Choose MVP', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18))),
+            const ListTile(
+              title: Text('Choose MVP', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            ),
             ListTile(
               leading: const Icon(Icons.auto_awesome_rounded),
               title: const Text('Automatic (best game score on the winning team)'),
@@ -414,7 +426,9 @@ class _MvpCard extends StatelessWidget {
         onTap: onTap,
         child: Container(
           decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [AppColors.gold.withValues(alpha: 0.3), AppColors.gold.withValues(alpha: 0.02)]),
+            gradient: LinearGradient(
+              colors: [AppColors.gold.withValues(alpha: 0.3), AppColors.gold.withValues(alpha: 0.02)],
+            ),
           ),
           padding: const EdgeInsets.all(14),
           child: Row(
@@ -425,8 +439,15 @@ class _MvpCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('GAME MVP',
-                        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1.2, color: AppColors.gold)),
+                    const Text(
+                      'GAME MVP',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 12,
+                        letterSpacing: 1.2,
+                        color: AppColors.gold,
+                      ),
+                    ),
                     Text(player.displayName, style: Theme.of(context).textTheme.headlineSmall),
                     Text(
                       '${line.pts} PTS · ${line.reb} REB · ${line.ast} AST'
@@ -471,11 +492,12 @@ class _PlayList extends StatelessWidget {
           onTap: video == null
               ? null
               : () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => VideoScreen(dayId: game.gameDayId, videoLinkId: video.id, startAt: e.at, focusGameId: game.id),
-                    ),
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        VideoScreen(dayId: game.gameDayId, videoLinkId: video.id, startAt: e.at, focusGameId: game.id),
                   ),
+                ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
             child: Row(
@@ -498,10 +520,7 @@ class _PlayList extends StatelessWidget {
                         style: TextStyle(fontWeight: e.points > 0 ? FontWeight.w700 : FontWeight.w500, fontSize: 14.5),
                       ),
                       Text(
-                        [
-                          formatTime(e.at),
-                          if (e.clockMs != null) '${formatClock(e.clockMs!)} left',
-                        ].join(' · '),
+                        [formatTime(e.at), if (e.clockMs != null) '${formatClock(e.clockMs!)} left'].join(' · '),
                         style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                       ),
                     ],
@@ -510,7 +529,10 @@ class _PlayList extends StatelessWidget {
                 if (sec != null) ...[
                   Icon(Icons.play_circle_outline_rounded, size: 20, color: AppColors.orange.withValues(alpha: 0.9)),
                   const SizedBox(width: 4),
-                  Text(formatVideoTime(sec), style: const TextStyle(fontSize: 12, color: AppColors.orange, fontWeight: FontWeight.w700)),
+                  Text(
+                    formatVideoTime(sec),
+                    style: const TextStyle(fontSize: 12, color: AppColors.orange, fontWeight: FontWeight.w700),
+                  ),
                   const SizedBox(width: 10),
                 ],
                 Text('${running[i][0]}-${running[i][1]}', style: scoreStyle(18, weight: FontWeight.w700)),
@@ -526,6 +548,9 @@ class _PlayList extends StatelessWidget {
         child: Text('No plays recorded.', style: TextStyle(color: cs.onSurfaceVariant)),
       );
     }
-    return Card(clipBehavior: Clip.antiAlias, child: Column(children: rows));
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: rows),
+    );
   }
 }

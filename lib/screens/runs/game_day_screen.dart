@@ -25,15 +25,20 @@ import 'game_day_form.dart';
 void openNewGame(BuildContext context, GameDay day, {List<TeamSide>? teams}) {
   Navigator.push(
     context,
-    MaterialPageRoute(builder: (_) => TeamBuilderScreen(dayId: day.id, initialTeams: teams)),
+    MaterialPageRoute(
+      builder: (_) => TeamBuilderScreen(dayId: day.id, initialTeams: teams),
+    ),
   );
 }
 
+/// Scorekeepers open a live game in the scorer; everyone else gets the
+/// summary, which updates live as plays come in.
 void openGame(BuildContext context, Game g) {
+  final canEdit = context.read<AppStore>().canEdit;
   Navigator.push(
     context,
     MaterialPageRoute(
-      builder: (_) => g.isLive ? LiveGameScreen(gameId: g.id) : GameSummaryScreen(gameId: g.id),
+      builder: (_) => g.isLive && canEdit ? LiveGameScreen(gameId: g.id) : GameSummaryScreen(gameId: g.id),
     ),
   );
 }
@@ -47,7 +52,9 @@ class GameDayScreen extends StatelessWidget {
     final store = context.watch<AppStore>();
     final stats = context.read<StatsEngine>();
     final day = store.gameDay(dayId);
-    if (day == null) return const Scaffold(body: EmptyState(emoji: '🤷', title: 'Run not found'));
+    if (day == null) {
+      return const Scaffold(body: EmptyState(emoji: '🤷', title: 'Run not found'));
+    }
     final games = store.gamesFor(day.id);
     final attendees = day.attendeeIds.map(store.player).whereType<Player>().toList();
     final cs = Theme.of(context).colorScheme;
@@ -62,32 +69,33 @@ class GameDayScreen extends StatelessWidget {
             icon: const Icon(Icons.ios_share_rounded),
             onPressed: games.isEmpty ? null : () => _share(context, store, stats, day),
           ),
-          PopupMenuButton<String>(
-            onSelected: (v) async {
-              if (v == 'edit') {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => GameDayFormScreen(existing: day)));
-              } else if (v == 'notes') {
-                _editNotes(context, store, day);
-              } else if (v == 'delete') {
-                final ok = await confirm(
-                  context,
-                  title: 'Delete this run?',
-                  message: 'All ${games.length} games and their stats will be removed. This cannot be undone.',
-                  confirmLabel: 'Delete',
-                  destructive: true,
-                );
-                if (ok && context.mounted) {
-                  Navigator.pop(context);
-                  store.deleteGameDay(day.id);
+          if (store.canEdit)
+            PopupMenuButton<String>(
+              onSelected: (v) async {
+                if (v == 'edit') {
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => GameDayFormScreen(existing: day)));
+                } else if (v == 'notes') {
+                  _editNotes(context, store, day);
+                } else if (v == 'delete') {
+                  final ok = await confirm(
+                    context,
+                    title: 'Delete this run?',
+                    message: 'All ${games.length} games and their stats will be removed. This cannot be undone.',
+                    confirmLabel: 'Delete',
+                    destructive: true,
+                  );
+                  if (ok && context.mounted) {
+                    Navigator.pop(context);
+                    store.deleteGameDay(day.id);
+                  }
                 }
-              }
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'edit', child: Text('Edit date, place & players')),
-              PopupMenuItem(value: 'notes', child: Text('Notes')),
-              PopupMenuItem(value: 'delete', child: Text('Delete run')),
-            ],
-          ),
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'edit', child: Text('Edit date, place & players')),
+                PopupMenuItem(value: 'notes', child: Text('Notes')),
+                PopupMenuItem(value: 'delete', child: Text('Delete run')),
+              ],
+            ),
         ],
       ),
       body: ListView(
@@ -101,14 +109,19 @@ class GameDayScreen extends StatelessWidget {
                 children: [
                   Icon(Icons.place_rounded, size: 16, color: cs.onSurfaceVariant),
                   const SizedBox(width: 4),
-                  Text(day.location!, style: TextStyle(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600)),
+                  Text(
+                    day.location!,
+                    style: TextStyle(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
+                  ),
                 ],
               ),
             ),
           const SizedBox(height: 12),
           InkWell(
             borderRadius: BorderRadius.circular(12),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => GameDayFormScreen(existing: day))),
+            onTap: store.canEdit
+                ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => GameDayFormScreen(existing: day)))
+                : null,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
@@ -126,7 +139,7 @@ class GameDayScreen extends StatelessWidget {
               child: ListTile(
                 leading: const Icon(Icons.sticky_note_2_outlined),
                 title: Text(day.notes!),
-                onTap: () => _editNotes(context, store, day),
+                onTap: store.canEdit ? () => _editNotes(context, store, day) : null,
               ),
             ),
           ],
@@ -135,27 +148,34 @@ class GameDayScreen extends StatelessWidget {
             GameScoreCard(box: stats.boxScore(g), store: store, onTap: () => openGame(context, g)),
             const SizedBox(height: 10),
           ],
-          FilledButton.icon(
-            icon: const Icon(Icons.add_rounded),
-            label: Text(games.isEmpty ? 'Start game 1' : 'New game'),
-            onPressed: () => openNewGame(context, day),
-          ),
+          if (store.canEdit)
+            FilledButton.icon(
+              icon: const Icon(Icons.add_rounded),
+              label: Text(games.isEmpty ? 'Start game 1' : 'New game'),
+              onPressed: () => openNewGame(context, day),
+            )
+          else if (games.isEmpty)
+            Text(
+              'No games yet. They show up here as soon as the scorekeeper starts one.',
+              style: TextStyle(color: cs.onSurfaceVariant),
+            ),
           SectionHeader(
             'Videos',
             padding: const EdgeInsets.fromLTRB(4, 28, 0, 10),
-            trailing: TextButton.icon(
-              icon: const Icon(Icons.add_link_rounded),
-              label: const Text('Add'),
-              onPressed: () => addVideo(context, store, day),
-            ),
+            trailing: store.canEdit
+                ? TextButton.icon(
+                    icon: const Icon(Icons.add_link_rounded),
+                    label: const Text('Add'),
+                    onPressed: () => addVideo(context, store, day),
+                  )
+                : null,
           ),
-          if (day.videos.isEmpty)
+          if (day.videos.isEmpty && !store.canEdit)
+            Text('No video yet.', style: TextStyle(color: cs.onSurfaceVariant))
+          else if (day.videos.isEmpty)
             _AddVideoPlaceholder(onTap: () => addVideo(context, store, day))
           else
-            for (final v in day.videos) ...[
-              _VideoCard(day: day, video: v),
-              const SizedBox(height: 10),
-            ],
+            for (final v in day.videos) ...[_VideoCard(day: day, video: v), const SizedBox(height: 10)],
           if (hasFinished) ..._dayLeaders(context, store, stats, day),
         ],
       ),
@@ -187,11 +207,19 @@ class GameDayScreen extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               child: Column(
                 children: [
-                  Text('$emoji $label', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: cs.onSurfaceVariant)),
+                  Text(
+                    '$emoji $label',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: cs.onSurfaceVariant),
+                  ),
                   const SizedBox(height: 8),
                   PlayerAvatar(player: p, size: 36),
                   const SizedBox(height: 4),
-                  Text(p?.displayName ?? '—', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(
+                    p?.displayName ?? '—',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                   Text(best.isEmpty ? '' : '${get(best.first.value)}', style: scoreStyle(24, color: AppColors.orange)),
                 ],
               ),
@@ -214,10 +242,12 @@ class GameDayScreen extends StatelessWidget {
               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               leading: PlayerAvatar(player: mvp, size: 48, ring: AppColors.gold),
               title: Text('Day MVP · ${mvp.displayName}', style: const TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: Builder(builder: (_) {
-                final l = totals[mvp.id]!;
-                return Text('${l.wins}-${l.losses} · ${l.pts} PTS · ${l.reb} REB · ${l.ast} AST');
-              }),
+              subtitle: Builder(
+                builder: (_) {
+                  final l = totals[mvp.id]!;
+                  return Text('${l.wins}-${l.losses} · ${l.pts} PTS · ${l.reb} REB · ${l.ast} AST');
+                },
+              ),
               trailing: const Text('👑', style: TextStyle(fontSize: 26)),
               onTap: () => open(mvp),
             ),
@@ -242,10 +272,22 @@ class GameDayScreen extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(child: Text('PLAYER', style: _head(cs))),
-                  SizedBox(width: 48, child: Text('W-L', style: _head(cs), textAlign: TextAlign.center)),
-                  SizedBox(width: 40, child: Text('PTS', style: _head(cs), textAlign: TextAlign.center)),
-                  SizedBox(width: 40, child: Text('REB', style: _head(cs), textAlign: TextAlign.center)),
-                  SizedBox(width: 40, child: Text('AST', style: _head(cs), textAlign: TextAlign.center)),
+                  SizedBox(
+                    width: 48,
+                    child: Text('W-L', style: _head(cs), textAlign: TextAlign.center),
+                  ),
+                  SizedBox(
+                    width: 40,
+                    child: Text('PTS', style: _head(cs), textAlign: TextAlign.center),
+                  ),
+                  SizedBox(
+                    width: 40,
+                    child: Text('REB', style: _head(cs), textAlign: TextAlign.center),
+                  ),
+                  SizedBox(
+                    width: 40,
+                    child: Text('AST', style: _head(cs), textAlign: TextAlign.center),
+                  ),
                 ],
               ),
             ),
@@ -259,16 +301,30 @@ class GameDayScreen extends StatelessWidget {
                       PlayerAvatar(player: store.player(e.key), size: 28),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Text(store.player(e.key)!.displayName,
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        child: Text(
+                          store.player(e.key)!.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
                       ),
                       SizedBox(
                         width: 48,
-                        child: Text('${e.value.wins}-${e.value.losses}',
-                            textAlign: TextAlign.center, style: scoreStyle(17, weight: FontWeight.w800)),
+                        child: Text(
+                          '${e.value.wins}-${e.value.losses}',
+                          textAlign: TextAlign.center,
+                          style: scoreStyle(17, weight: FontWeight.w800),
+                        ),
                       ),
                       for (final v in [e.value.pts, e.value.reb, e.value.ast])
-                        SizedBox(width: 40, child: Text('$v', textAlign: TextAlign.center, style: scoreStyle(17, weight: FontWeight.w600))),
+                        SizedBox(
+                          width: 40,
+                          child: Text(
+                            '$v',
+                            textAlign: TextAlign.center,
+                            style: scoreStyle(17, weight: FontWeight.w600),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -314,8 +370,10 @@ class GameDayScreen extends StatelessWidget {
     for (final g in store.gamesFor(day.id)) {
       final box = stats.boxScore(g);
       final w = box.winner;
-      b.writeln('${g.title}: ${g.teams[0].name} ${box.scores[0]} – ${box.scores[1]} ${g.teams[1].name}'
-          '${w == null ? '' : '  (${g.teams[w].name} win)'}${g.isLive ? ' [live]' : ''}');
+      b.writeln(
+        '${g.title}: ${g.teams[0].name} ${box.scores[0]} – ${box.scores[1]} ${g.teams[1].name}'
+        '${w == null ? '' : '  (${g.teams[w].name} win)'}${g.isLive ? ' [live]' : ''}',
+      );
     }
     final mvp = store.player(stats.dayMvp(day.id));
     if (mvp != null) {
@@ -389,12 +447,14 @@ Future<void> addVideo(BuildContext context, AppStore store, GameDay day) async {
   );
   if (ok != true) return;
   final id = parseYoutubeId(urlC.text)!;
-  day.videos.add(VideoLink(
-    id: newId(),
-    url: urlC.text.trim(),
-    videoId: id,
-    title: titleC.text.trim().isEmpty ? null : titleC.text.trim(),
-  ));
+  day.videos.add(
+    VideoLink(
+      id: newId(),
+      url: urlC.text.trim(),
+      videoId: id,
+      title: titleC.text.trim().isEmpty ? null : titleC.text.trim(),
+    ),
+  );
   store.saveGameDay(day);
 }
 
@@ -448,9 +508,11 @@ class _VideoCard extends StatelessWidget {
     final store = context.read<AppStore>();
     final cs = Theme.of(context).colorScheme;
     void watch() => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => VideoScreen(dayId: day.id, videoLinkId: video.id)),
-        );
+      context,
+      MaterialPageRoute(
+        builder: (_) => VideoScreen(dayId: day.id, videoLinkId: video.id),
+      ),
+    );
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -509,7 +571,10 @@ class _VideoCard extends StatelessWidget {
                     onSelected: (v) async {
                       switch (v) {
                         case 'youtube':
-                          await launchUrl(Uri.parse(youtubeWatchUrl(video.videoId)), mode: LaunchMode.externalApplication);
+                          await launchUrl(
+                            Uri.parse(youtubeWatchUrl(video.videoId)),
+                            mode: LaunchMode.externalApplication,
+                          );
                         case 'rename':
                           final c = TextEditingController(text: video.title ?? '');
                           final t = await showDialog<String>(
@@ -528,16 +593,23 @@ class _VideoCard extends StatelessWidget {
                             store.saveGameDay(day);
                           }
                         case 'remove':
-                          if (await confirm(context, title: 'Remove video?', confirmLabel: 'Remove', destructive: true)) {
+                          if (await confirm(
+                            context,
+                            title: 'Remove video?',
+                            confirmLabel: 'Remove',
+                            destructive: true,
+                          )) {
                             day.videos.removeWhere((x) => x.id == video.id);
                             store.saveGameDay(day);
                           }
                       }
                     },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'youtube', child: Text('Open in YouTube')),
-                      PopupMenuItem(value: 'rename', child: Text('Rename')),
-                      PopupMenuItem(value: 'remove', child: Text('Remove')),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: 'youtube', child: Text('Open in YouTube')),
+                      if (store.canEdit) ...const [
+                        PopupMenuItem(value: 'rename', child: Text('Rename')),
+                        PopupMenuItem(value: 'remove', child: Text('Remove')),
+                      ],
                     ],
                   ),
                 ],

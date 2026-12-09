@@ -1,0 +1,95 @@
+rules_version = '2';
+
+// Nong9 Live: who can read and write what.
+//
+// users/{uid}                    a person's list of crews (only they can see it)
+// invites/{code}                 code -> crew; anyone signed in can look up a code they know
+// crews/{crewId}                 name, owner, crew-wide settings
+// crews/{crewId}/members/{uid}   role: admin | scorer | member
+// crews/{crewId}/private/invite  the current invite code (admins only)
+// crews/{crewId}/{players|gameDays|games|photos}/{id}   the crew's data
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function memberDoc(crewId) {
+      return /databases/$(database)/documents/crews/$(crewId)/members/$(request.auth.uid);
+    }
+    function isMember(crewId) {
+      return signedIn() && exists(memberDoc(crewId));
+    }
+    function roleIn(crewId) {
+      return get(memberDoc(crewId)).data.role;
+    }
+    function isAdmin(crewId) {
+      return isMember(crewId) && roleIn(crewId) == 'admin';
+    }
+    function canEdit(crewId) {
+      return isMember(crewId) && roleIn(crewId) in ['admin', 'scorer'];
+    }
+
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /invites/{code} {
+      // Look up one code you were given; listing all codes is not allowed.
+      allow get: if signedIn();
+      allow list: if false;
+      allow create, update: if isAdmin(request.resource.data.crewId);
+      allow delete: if isAdmin(resource.data.crewId);
+    }
+
+    match /crews/{crewId} {
+      allow read: if isMember(crewId);
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      // Scorekeepers can change crew-wide settings; nobody can change the owner.
+      allow update: if canEdit(crewId)
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'settings', 'updatedAt']);
+      allow delete: if false;
+
+      match /members/{uid} {
+        // Your own entry is always readable, so the app can notice when
+        // you've been removed (it reads as missing, not as an error).
+        allow read: if isMember(crewId) || (signedIn() && uid == request.auth.uid);
+        allow create: if signedIn() && uid == request.auth.uid && (
+          // The owner makes themselves admin right after creating the crew.
+          (request.resource.data.role == 'admin'
+            && get(/databases/$(database)/documents/crews/$(crewId)).data.ownerUid == request.auth.uid)
+          // Everyone else joins as a member with the current invite code.
+          || (request.resource.data.role == 'member'
+            && request.resource.data.code
+               == get(/databases/$(database)/documents/crews/$(crewId)/private/invite).data.code)
+        );
+        // Admins manage roles; you can update your own details but not your role.
+        allow update: if isAdmin(crewId)
+          || (uid == request.auth.uid && request.resource.data.role == resource.data.role);
+        // Admins remove people; anyone can leave.
+        allow delete: if isAdmin(crewId) || uid == request.auth.uid;
+      }
+
+      match /private/{doc} {
+        allow read, write: if isAdmin(crewId);
+      }
+
+      match /players/{id} {
+        allow read: if isMember(crewId);
+        allow write: if canEdit(crewId);
+      }
+      match /gameDays/{id} {
+        allow read: if isMember(crewId);
+        allow write: if canEdit(crewId);
+      }
+      match /games/{id} {
+        allow read: if isMember(crewId);
+        allow write: if canEdit(crewId);
+      }
+      match /photos/{id} {
+        allow read: if isMember(crewId);
+        allow write: if canEdit(crewId);
+      }
+    }
+  }
+}

@@ -29,7 +29,9 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
     final store = context.watch<AppStore>();
     final stats = context.read<StatsEngine>();
     final p = store.player(widget.playerId);
-    if (p == null) return const Scaffold(body: EmptyState(emoji: '🤷', title: 'Player not found'));
+    if (p == null) {
+      return const Scaffold(body: EmptyState(emoji: '🤷', title: 'Player not found'));
+    }
     final line = stats.career(p.id, range: _range);
     final log = stats.gameLog(p.id, range: _range);
     final metric = store.settings.metric;
@@ -48,41 +50,44 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
             backgroundColor: Color.lerp(p.color, Colors.black, 0.35),
             foregroundColor: Colors.white,
             actions: [
-              IconButton(
-                tooltip: 'Edit',
-                icon: const Icon(Icons.edit_rounded),
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerEditScreen(existing: p))),
-              ),
-              PopupMenuButton<String>(
-                onSelected: (v) async {
-                  if (v == 'archive') {
-                    p.archived = !p.archived;
-                    store.savePlayer(p);
-                  } else if (v == 'delete') {
-                    final hasGames = store.playerHasGames(p.id);
-                    final ok = await confirm(
-                      context,
-                      title: hasGames ? 'Archive ${p.name}?' : 'Delete ${p.name}?',
-                      message: hasGames
-                          ? 'They have played games, so they will be archived (hidden from the roster) '
-                              'and their stats stay in old box scores.'
-                          : 'This player will be removed.',
-                      confirmLabel: hasGames ? 'Archive' : 'Delete',
-                      destructive: !hasGames,
-                    );
-                    if (!ok || !context.mounted) return;
-                    if (!hasGames) {
-                      Navigator.pop(context);
-                      await PhotoStore.delete(p.photoPath);
+              if (store.canEdit) ...[
+                IconButton(
+                  tooltip: 'Edit',
+                  icon: const Icon(Icons.edit_rounded),
+                  onPressed: () =>
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerEditScreen(existing: p))),
+                ),
+                PopupMenuButton<String>(
+                  onSelected: (v) async {
+                    if (v == 'archive') {
+                      p.archived = !p.archived;
+                      store.savePlayer(p);
+                    } else if (v == 'delete') {
+                      final hasGames = store.playerHasGames(p.id);
+                      final ok = await confirm(
+                        context,
+                        title: hasGames ? 'Archive ${p.name}?' : 'Delete ${p.name}?',
+                        message: hasGames
+                            ? 'They have played games, so they will be archived (hidden from the roster) '
+                                  'and their stats stay in old box scores.'
+                            : 'This player will be removed.',
+                        confirmLabel: hasGames ? 'Archive' : 'Delete',
+                        destructive: !hasGames,
+                      );
+                      if (!ok || !context.mounted) return;
+                      if (!hasGames) {
+                        Navigator.pop(context);
+                        await PhotoStore.delete(p.photoPath);
+                      }
+                      store.deletePlayer(p.id);
                     }
-                    store.deletePlayer(p.id);
-                  }
-                },
-                itemBuilder: (_) => [
-                  PopupMenuItem(value: 'archive', child: Text(p.archived ? 'Unarchive' : 'Archive (left the group)')),
-                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
-                ],
-              ),
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(value: 'archive', child: Text(p.archived ? 'Unarchive' : 'Archive (left the group)')),
+                    const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  ],
+                ),
+              ],
             ],
             flexibleSpace: FlexibleSpaceBar(
               collapseMode: CollapseMode.pin,
@@ -105,7 +110,9 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
                     child: Padding(
                       padding: const EdgeInsets.all(20),
                       child: Text(
-                        _range == StatsRange.allTime ? 'No games yet. Stats show up after their first game.' : 'No games in this period.',
+                        _range == StatsRange.allTime
+                            ? 'No games yet. Stats show up after their first game.'
+                            : 'No games in this period.',
                         style: TextStyle(color: cs.onSurfaceVariant),
                       ),
                     ),
@@ -127,7 +134,12 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
                 ],
                 if (p.bio?.isNotEmpty == true) ...[
                   const SectionHeader('About', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
-                  Card(child: Padding(padding: const EdgeInsets.all(16), child: Text(p.bio!, style: const TextStyle(fontSize: 15)))),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(p.bio!, style: const TextStyle(fontSize: 15)),
+                    ),
+                  ),
                 ],
                 if (mates.isNotEmpty) ...[
                   const SectionHeader('Best teammates', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
@@ -211,7 +223,9 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
     return Wrap(
       spacing: 6,
       runSpacing: 6,
-      children: [for (final (e, t) in chips) Chip(avatar: Text(e), label: Text(t), visualDensity: VisualDensity.compact)],
+      children: [
+        for (final (e, t) in chips) Chip(avatar: Text(e), label: Text(t), visualDensity: VisualDensity.compact),
+      ],
     );
   }
 }
@@ -274,8 +288,10 @@ class _Hero extends StatelessWidget {
                           ),
                         ),
                         if (p.nickname?.isNotEmpty == true)
-                          Text('"${p.nickname}"',
-                              style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600, fontSize: 15)),
+                          Text(
+                            '"${p.nickname}"',
+                            style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600, fontSize: 15),
+                          ),
                         const SizedBox(height: 6),
                         Wrap(
                           spacing: 6,
@@ -301,10 +317,13 @@ class _Hero extends StatelessWidget {
   }
 
   Widget _heroChip(String t) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(8)),
-        child: Text(t, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12.5)),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(8)),
+    child: Text(
+      t,
+      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12.5),
+    ),
+  );
 }
 
 class _PointsChart extends StatelessWidget {
@@ -372,12 +391,8 @@ class _PointsChart extends StatelessWidget {
                   color: series,
                   barWidth: 2,
                   dotData: FlDotData(
-                    getDotPainter: (s, _, _, _) => FlDotCirclePainter(
-                      radius: 4,
-                      color: series,
-                      strokeWidth: 2,
-                      strokeColor: cs.surfaceContainer,
-                    ),
+                    getDotPainter: (s, _, _, _) =>
+                        FlDotCirclePainter(radius: 4, color: series, strokeWidth: 2, strokeColor: cs.surfaceContainer),
                   ),
                   belowBarData: BarAreaData(
                     show: true,
@@ -488,40 +503,44 @@ class _ScoutingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget group(String title, IconData icon, Color color, List<String> items) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Icon(icon, color: color, size: 18),
-                const SizedBox(width: 6),
-                Text(title, style: TextStyle(fontWeight: FontWeight.w800, color: color)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final s in items)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(s, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                  ),
-              ],
+            Icon(icon, color: color, size: 18),
+            const SizedBox(width: 6),
+            Text(
+              title,
+              style: TextStyle(fontWeight: FontWeight.w800, color: color),
             ),
           ],
-        );
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final s in items)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(s, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+              ),
+          ],
+        ),
+      ],
+    );
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (player.strengths.isNotEmpty) group('Strengths', Icons.trending_up_rounded, AppColors.win, player.strengths),
+            if (player.strengths.isNotEmpty)
+              group('Strengths', Icons.trending_up_rounded, AppColors.win, player.strengths),
             if (player.strengths.isNotEmpty && player.weaknesses.isNotEmpty) const SizedBox(height: 16),
             if (player.weaknesses.isNotEmpty)
               group('Work on', Icons.construction_rounded, AppColors.foul, player.weaknesses),
@@ -548,10 +567,7 @@ class _GameLogRow extends StatelessWidget {
     };
     final mine = line.score[line.team], theirs = line.score[1 - line.team];
     return InkWell(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => GameSummaryScreen(gameId: line.game.id)),
-      ),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => GameSummaryScreen(gameId: line.game.id))),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
@@ -561,7 +577,10 @@ class _GameLogRow extends StatelessWidget {
               height: 30,
               alignment: Alignment.center,
               decoration: BoxDecoration(color: color.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(8)),
-              child: Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w900)),
+              child: Text(
+                label,
+                style: TextStyle(color: color, fontWeight: FontWeight.w900),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -583,14 +602,34 @@ class _GameLogRow extends StatelessWidget {
               ),
             ),
             Text.rich(
-              TextSpan(children: [
-                TextSpan(text: '${l.pts}', style: scoreStyle(20, color: AppColors.orange)),
-                TextSpan(text: ' pts  ', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-                TextSpan(text: '${l.reb}', style: scoreStyle(17, weight: FontWeight.w800)),
-                TextSpan(text: ' reb  ', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-                TextSpan(text: '${l.ast}', style: scoreStyle(17, weight: FontWeight.w800)),
-                TextSpan(text: ' ast', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-              ]),
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: '${l.pts}',
+                    style: scoreStyle(20, color: AppColors.orange),
+                  ),
+                  TextSpan(
+                    text: ' pts  ',
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  ),
+                  TextSpan(
+                    text: '${l.reb}',
+                    style: scoreStyle(17, weight: FontWeight.w800),
+                  ),
+                  TextSpan(
+                    text: ' reb  ',
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  ),
+                  TextSpan(
+                    text: '${l.ast}',
+                    style: scoreStyle(17, weight: FontWeight.w800),
+                  ),
+                  TextSpan(
+                    text: ' ast',
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

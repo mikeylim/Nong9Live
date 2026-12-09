@@ -257,22 +257,22 @@ class _Swatches extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     Widget dot({required Color? color, required bool isSel, required VoidCallback onTap}) => GestureDetector(
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: color ?? cs.surfaceContainerHigh,
-              border: Border.all(
-                color: isSel ? AppColors.orange : cs.outline.withValues(alpha: 0.5),
-                width: isSel ? 3.5 : 1,
-              ),
-            ),
-            child: color == null ? Icon(Icons.block_rounded, color: cs.onSurfaceVariant, size: 22) : null,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: color ?? cs.surfaceContainerHigh,
+          border: Border.all(
+            color: isSel ? AppColors.orange : cs.outline.withValues(alpha: 0.5),
+            width: isSel ? 3.5 : 1,
           ),
-        );
+        ),
+        child: color == null ? Icon(Icons.block_rounded, color: cs.onSurfaceVariant, size: 22) : null,
+      ),
+    );
     return SizedBox(
       height: 48,
       child: ListView(

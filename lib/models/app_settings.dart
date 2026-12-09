@@ -39,6 +39,43 @@ class AppSettings {
   String? lastLocation;
   int minGamesForLeaders;
 
+  /// Settings the whole crew shares (synced to the cloud).
+  Map<String, dynamic> crewJson() => {
+        'crewName': crewName,
+        'defaultRules': defaultRules.toJson(),
+        'lastLocation': lastLocation,
+        'minGamesForLeaders': minGamesForLeaders,
+      };
+
+  void applyCrewJson(Map<String, dynamic> j) {
+    if (j['crewName'] is String) crewName = j['crewName'] as String;
+    if (j['defaultRules'] is Map) {
+      defaultRules = GameRules.fromJson((j['defaultRules'] as Map).cast<String, dynamic>());
+    }
+    if (j.containsKey('lastLocation')) lastLocation = j['lastLocation'] as String?;
+    if (j['minGamesForLeaders'] is num) minGamesForLeaders = (j['minGamesForLeaders'] as num).toInt();
+  }
+
+  /// Preferences that belong to this phone only (sounds, units, theme...).
+  Map<String, dynamic> deviceJson() {
+    final crew = crewJson().keys.toSet();
+    return {
+      for (final e in toJson().entries)
+        if (!crew.contains(e.key)) e.key: e.value,
+    };
+  }
+
+  void applyDeviceJson(Map<String, dynamic> j) {
+    final d = AppSettings.fromJson(j);
+    metric = d.metric;
+    sfx = d.sfx;
+    announcer = d.announcer;
+    askAssist = d.askAssist;
+    askRebound = d.askRebound;
+    keepScreenOn = d.keepScreenOn;
+    themeMode = d.themeMode;
+  }
+
   Map<String, dynamic> toJson() => {
         'crewName': crewName,
         'metric': metric,

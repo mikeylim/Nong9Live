@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -25,12 +26,22 @@ class BackupService {
 
   static Future<void> export(AppStore store) async {
     final json = await buildBackup(store);
-    final dir = await getTemporaryDirectory();
     final stamp = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    final file = File('${dir.path}/nong9live-backup-$stamp.json');
-    await file.writeAsString(jsonEncode(json), flush: true);
+    final name = 'nong9live-backup-$stamp.json';
+    final bytes = utf8.encode(jsonEncode(json));
+    XFile file;
+    if (kIsWeb) {
+      // No file system on the web: the browser downloads the file instead.
+      file = XFile.fromData(bytes, name: name, mimeType: 'application/json');
+    } else {
+      final dir = await getTemporaryDirectory();
+      final f = File('${dir.path}/$name');
+      await f.writeAsBytes(bytes, flush: true);
+      file = XFile(f.path, mimeType: 'application/json');
+    }
     await SharePlus.instance.share(ShareParams(
-      files: [XFile(file.path, mimeType: 'application/json')],
+      files: [file],
+      fileNameOverrides: [name],
       subject: '${store.settings.crewName} backup ($stamp)',
     ));
   }

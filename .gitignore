@@ -46,3 +46,9 @@ app.*.map.json
 
 # Secrets
 .env
+
+# Rules test deps
+tool/rules-test/node_modules/
+
+# Gradle output
+android/build/

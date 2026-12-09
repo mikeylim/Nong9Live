@@ -154,4 +154,30 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await settle(tester, 20);
   });
+
+  testWidgets('view-only members see everything but no editing controls', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+
+    late AppStore store;
+    await tester.runAsync(() async => store = await freshStore());
+    DemoData.seed(store, random: Random(3));
+    store.setCanEdit(false);
+    await tester.pumpWidget(Nong9App(store: store, sound: SilentSound()));
+    await settle(tester);
+
+    expect(find.text('No run today yet'), findsOneWidget);
+    expect(find.text("Start today's run"), findsNothing);
+    expect(find.text('HISTORY'), findsOneWidget); // stats and history still there
+
+    await tester.tap(find.text('Players'));
+    await settle(tester);
+    expect(find.text('Add player'), findsNothing);
+
+    // Promoted to scorekeeper: the controls come back.
+    store.setCanEdit(true);
+    await settle(tester);
+    expect(find.text('Add player'), findsOneWidget);
+  });
 }

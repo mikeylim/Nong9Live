@@ -151,8 +151,10 @@ class _GameDayFormScreenState extends State<GameDayFormScreen> {
           if (all.isEmpty)
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text('No players yet. Add guests below or set up your roster in the Players tab.',
-                  style: TextStyle(color: cs.onSurfaceVariant)),
+              child: Text(
+                'No players yet. Add guests below or set up your roster in the Players tab.',
+                style: TextStyle(color: cs.onSurfaceVariant),
+              ),
             ),
           Card(
             clipBehavior: Clip.antiAlias,
@@ -165,8 +167,10 @@ class _GameDayFormScreenState extends State<GameDayFormScreen> {
                     secondary: PlayerAvatar(player: p, size: 38),
                     title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(
-                      [if (p.jerseyNumber != null) '#${p.jerseyNumber}', if (p.positionLabel.isNotEmpty) p.positionLabel]
-                          .join(' · '),
+                      [
+                        if (p.jerseyNumber != null) '#${p.jerseyNumber}',
+                        if (p.positionLabel.isNotEmpty) p.positionLabel,
+                      ].join(' · '),
                     ),
                     activeColor: AppColors.orange,
                     controlAffinity: ListTileControlAffinity.trailing,
