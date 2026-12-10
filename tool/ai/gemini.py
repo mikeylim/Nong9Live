@@ -1,4 +1,5 @@
 """Tiny Gemini REST helper (no SDK): reads GEMINI_API_KEY from .env."""
+import base64
 import json
 import pathlib
 import time
@@ -27,27 +28,20 @@ def youtube_url(url: str) -> str:
     return f'https://www.youtube.com/watch?v={vid}'
 
 
-def ask_about_video(
-    url: str,
-    prompt: str,
-    model: str,
-    fps: float | None = None,
-    json_out: bool = True,
-    high_res: bool = False,
-    clip: tuple[int, int] | None = None,
-) -> tuple[str, dict]:
-    """Returns (text, usageMetadata). [clip] = (start, end) seconds."""
-    video = {'file_data': {'file_uri': youtube_url(url)}}
-    meta = {}
-    if fps:
-        meta['fps'] = fps
-    if clip:
-        meta['start_offset'] = f'{clip[0]}s'
-        meta['end_offset'] = f'{clip[1]}s'
-    if meta:
-        video['video_metadata'] = meta
+def image_parts(images: list[dict] | None) -> list[dict]:
+    """[{'label': 'Reference photo of BLACK-1 (back)', 'path': 'x.jpg'}] -> request parts."""
+    parts = []
+    for im in images or []:
+        data = pathlib.Path(im['path']).read_bytes()
+        parts.append({'text': im['label']})
+        parts.append({'inline_data': {'mime_type': 'image/jpeg', 'data': base64.b64encode(data).decode()}})
+    return parts
+
+
+def generate(parts: list, model: str, json_out: bool = True, high_res: bool = False) -> tuple[str, dict]:
+    """Returns (text, usageMetadata)."""
     body = {
-        'contents': [{'parts': [video, {'text': prompt}]}],
+        'contents': [{'parts': parts}],
         'generationConfig': {
             'temperature': 0.2,
             **({'responseMimeType': 'application/json'} if json_out else {}),
@@ -70,8 +64,31 @@ def ask_about_video(
                 time.sleep(10 * 2**attempt)  # busy or rate-limited: back off and retry
                 continue
             raise SystemExit(f'Gemini error {e.code}: {e.read().decode()[:600]}')
-    parts = res['candidates'][0]['content']['parts']
-    text = ''.join(p.get('text', '') for p in parts if not p.get('thought'))
+    parts_out = res['candidates'][0]['content']['parts']
+    text = ''.join(p.get('text', '') for p in parts_out if not p.get('thought'))
     usage = res.get('usageMetadata', {})
     usage['seconds'] = round(time.time() - t, 1)
     return text, usage
+
+
+def ask_about_video(
+    url: str,
+    prompt: str,
+    model: str,
+    fps: float | None = None,
+    json_out: bool = True,
+    high_res: bool = False,
+    clip: tuple[int, int] | None = None,
+    images: list[dict] | None = None,
+) -> tuple[str, dict]:
+    """Returns (text, usageMetadata). [clip] = (start, end) seconds; [images] = reference photos."""
+    video = {'file_data': {'file_uri': youtube_url(url)}}
+    meta = {}
+    if fps:
+        meta['fps'] = fps
+    if clip:
+        meta['start_offset'] = f'{clip[0]}s'
+        meta['end_offset'] = f'{clip[1]}s'
+    if meta:
+        video['video_metadata'] = meta
+    return generate([*image_parts(images), video, {'text': prompt}], model, json_out, high_res)

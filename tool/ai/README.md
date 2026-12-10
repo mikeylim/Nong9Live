@@ -1,0 +1,40 @@
+# AI stats from game videos (experiment)
+
+Gemini watches a public YouTube video of one game and writes the play-by-play;
+we grade it against the game as scored in the app. Nothing here ships in the app yet.
+
+**Privacy:** Gemini only sees player IDs (BLACK-1, WHITE-3…), never names. The
+ID → name maps, photos, crew snapshots and all results stay in the git-ignored
+`tool/ai/photos/` and `tool/ai/out/`. On Gemini's free tier Google may use what's
+sent to improve its products; that's the public video, photos and descriptions.
+
+## Setup (once)
+```bash
+python3 -m venv tool/ai/.venv && tool/ai/.venv/bin/pip install -r tool/ai/requirements.txt
+```
+`GEMINI_API_KEY` goes in `.env` at the repo root (git-ignored).
+
+## Each game day
+1. **Photos:** put that day's photos in `tool/ai/photos/<YYYY-MM-DD>/`, named by
+   player: `Dohyun.jpg`, `Dohyun_back.jpg` (views: front, back, side). Full body,
+   shoes visible, taken in the gym. Group photos also work: `group_black.jpg`
+   plus a line in `groups.txt`: `group_black.jpg: Dohyun, Jaeho, Taehan` (left to right).
+2. **Line-ups from the app** (joins briefly as a view-only guest, then leaves):
+   `NODE_PATH=tool/rules-test/node_modules node tool/ai/fetch_games.cjs <invite code> <YYYY-MM-DD>`
+3. **Roster from the photos** for the game on the video:
+   `tool/ai/.venv/bin/python tool/ai/photo_roster.py <video> --photos tool/ai/photos/<date> --crew tool/ai/out/crew_<date>.json --game <n>`
+4. **Play-by-play:** `python3 tool/ai/playbyplay.py <video>` (`--dry-run` shows what's sent).
+5. **Close-up re-check** of each basket: `python3 tool/ai/verify.py <video> tool/ai/out/<plays>.json`
+   (`--only mm:ss` for one basket).
+6. **Grade** against a confirmed answer key (`tool/ai/out/truth_<video id>.json`):
+   `cd tool/ai/out && python3 ../grade.py truth_<id>.json names_<id>.json <plays>.json ...`
+
+Without photos, `roster.py <video>` has Gemini describe the players from the video itself.
+
+## Results so far (Dec 8 game 1, 5 minutes, 8 baskets)
+| Model | Baskets found | Right scorer | Right 2/3 | Score |
+|---|---|---|---|---|
+| Gemini 4 Hydrogen | 8/8 | 5/8 | 8/8 | 13–6 (exact) |
+| Hydrogen + close-up re-check | 8/8 | 6/8 | 7/8 | 12–6 |
+| Gemini 3.8 Flash | 5/8 | 2/8 | 3/5 | 12–2 |
+| Gemini Flash Latest | 5/8 | 4/8 | 3/5 | 9–2 |

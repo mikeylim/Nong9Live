@@ -58,3 +58,6 @@ android/build/
 
 # AI test outputs (may describe people)
 tool/ai/out/
+tool/ai/.venv/
+# Player photos (people; never committed)
+tool/ai/photos/

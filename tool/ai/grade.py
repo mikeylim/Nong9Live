@@ -29,7 +29,11 @@ def gemini_baskets(events, names):
 
 
 def grade(truth, names, plays_path, window=5, verbose=True):
-    g = gemini_baskets(json.loads(pathlib.Path(plays_path).read_text())['events'], names)
+    plays = json.loads(pathlib.Path(plays_path).read_text())
+    roster_f = pathlib.Path(plays_path).with_name(plays.get('roster_file', '-'))
+    if roster_f.exists() and json.loads(roster_f.read_text()).get('names'):
+        names = json.loads(roster_f.read_text())['names']  # photo rosters carry their own ID -> name map
+    g = gemini_baskets(plays['events'], names)
     used = set()
     found = scorer = pts = ast = ast_n = 0
     lines = []

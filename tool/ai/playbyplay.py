@@ -8,6 +8,7 @@ and logs every play in the app's event types. Prints a box score per ID.
 import argparse
 import collections
 import json
+import pathlib
 
 from gemini import ROOT, ask_about_video, youtube_url
 
@@ -19,12 +20,32 @@ def roster_text(roster: dict) -> str:
     lines = []
     for team in roster['teams']:
         for p in team['players']:
+            h = f" ({p['height_cm']} cm)" if p.get('height_cm') else ''
             lines.append(
-                f"- {p['id']} ({team['shirt']} shirt): {p['height']}, {p['build']}; head: {p['head']}; "
+                f"- {p['id']} ({team['shirt']} shirt): {p['height']}{h}, {p['build']}; head: {p['head']}; "
                 f"face: {p['face']}; wears: {p['clothing']}; shoes: {p['shoes']}; plays: {p['style_of_play']}. "
                 f"{p.get('notes', '')}"
             )
     return '\n'.join(lines)
+
+
+def photo_note(roster: dict) -> str:
+    if not roster.get('images'):
+        return ''
+    return ('\nThe reference photos above were taken at the gym the same day, so clothes and shoes match '
+            'the video exactly. Use them to tell players apart.\n')
+
+
+def load_roster(vid: str, path: str | None) -> tuple[dict, pathlib.Path]:
+    """An explicit roster file, else the photo roster if there is one, else the newest video roster."""
+    out = ROOT / 'tool/ai/out'
+    if path:
+        f = pathlib.Path(path)
+    elif (out / f'{vid}_roster_photos.json').exists():
+        f = out / f'{vid}_roster_photos.json'
+    else:
+        f = sorted(out.glob(f'{vid}_roster_*.json'), key=lambda x: x.stat().st_mtime)[-1]
+    return json.loads(f.read_text()), f
 
 
 def prompt(roster: dict, inside: int, outside: int, to: int) -> str:
@@ -35,7 +56,7 @@ Players call the score out loud; use those calls to check your count.
 
 ROSTER (identify players only by these IDs; there are no jersey numbers):
 {roster_text(roster)}
-
+{photo_note(roster)}
 Log EVERY play in order, from tip-off to the final basket. Event types:
 - insideMade / insideMiss: shot inside the arc (layups, tip-ins, putbacks included)
 - outsideMade / outsideMiss: shot from behind the arc
@@ -102,15 +123,26 @@ def main():
     ap.add_argument('--fps', type=float, default=2)
     ap.add_argument('--to', type=int, default=11)
     ap.add_argument('--points', default='2,3')
+    ap.add_argument('--roster', help='roster file (default: photo roster if any, else newest)')
+    ap.add_argument('--dry-run', action='store_true', help='show what would be sent, without calling Gemini')
     a = ap.parse_args()
     inside, outside = (int(x) for x in a.points.split(','))
     vid = youtube_url(a.url).split('v=')[1]
-    out = ROOT / 'tool/ai/out'
-    roster = json.loads(sorted(out.glob(f'{vid}_roster_*.json'))[-1].read_text())
-    text, usage = ask_about_video(a.url, prompt(roster, inside, outside, a.to), a.model, fps=a.fps, high_res=True)
-    path = out / f'{vid}_plays_{a.model}_fps{a.fps:g}.json'
-    path.write_text(text)
+    roster, roster_file = load_roster(vid, a.roster)
+    text_prompt = prompt(roster, inside, outside, a.to)
+    images = roster.get('images', [])
+    if a.dry_run:
+        print(f'roster: {roster_file.name}; {len(images)} photos:')
+        for im in images:
+            print('  ', im['label'])
+        print(text_prompt)
+        return
+    text, usage = ask_about_video(a.url, text_prompt, a.model, fps=a.fps, high_res=True, images=images)
+    tag = '_photos' if roster.get('source') == 'photos' else ''
+    path = ROOT / 'tool/ai/out' / f'{vid}_plays_{a.model}_fps{a.fps:g}{tag}.json'
     data = json.loads(text)
+    data['roster_file'] = roster_file.name
+    path.write_text(json.dumps(data, indent=1, ensure_ascii=False))
     print(f'saved {path.relative_to(ROOT)}  ({len(data["events"])} events)')
     print('final score (Gemini):', data.get('final_score'))
     print_box(box_score(data['events'], inside, outside))
