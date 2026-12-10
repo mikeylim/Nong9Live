@@ -52,3 +52,6 @@ tool/rules-test/node_modules/
 
 # Gradle output
 android/build/
+
+# Firebase deploy cache
+.firebase/

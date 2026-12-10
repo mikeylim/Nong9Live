@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "719422121714",
+    "project_id": "nong9-live",
+    "storage_bucket": "nong9-live.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:719422121714:android:a5e3dd7a8138adfa90126b",
+        "android_client_info": {
+          "package_name": "com.nong9live.nong9live"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBoqYx_7Sgdh20A5qmEGtfsEJLm9icxBm4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
