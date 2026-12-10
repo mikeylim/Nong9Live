@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:hive_ce/hive.dart';
 
 import '../firebase_options.dart';
 
@@ -73,17 +74,26 @@ class CloudService extends ChangeNotifier {
   /// False when Firebase isn't configured (or can't start): phone-only mode.
   final bool available;
   StreamSubscription<User?>? _authSub;
+  Box<String>? _prefs;
 
   static Future<CloudService> init() async {
     try {
       await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-      // Offline cache everywhere, so scorekeeping works with no signal in the gym.
+      // Phones keep an offline copy, so scorekeeping works with no signal in
+      // the gym. The website keeps it in memory only: its cache can't be
+      // wiped between users (see _prepareCacheFor).
       FirebaseFirestore.instance.settings = const Settings(
-        persistenceEnabled: true,
+        persistenceEnabled: !kIsWeb,
         cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
       );
       final service = CloudService._(true);
-      service._authSub = FirebaseAuth.instance.authStateChanges().listen((_) => service.notifyListeners());
+      service._prefs = await Hive.openBox<String>('session');
+      final current = FirebaseAuth.instance.currentUser;
+      if (current != null) await service._prepareCacheFor(current.uid);
+      service._authSub = FirebaseAuth.instance.authStateChanges().listen((u) {
+        if (u == null) return service.notifyListeners();
+        service._prepareCacheFor(u.uid).whenComplete(service.notifyListeners);
+      });
       return service;
     } catch (e) {
       debugPrint('Cloud off (phone-only mode): $e');
@@ -154,24 +164,67 @@ class CloudService extends ChangeNotifier {
     return usernameOf(e) ?? e;
   }
 
+  // -------------------------------------------------------- local cache
+  //
+  // Firestore's on-device cache remembers queries along with the moment they
+  // were last answered, and resumes them from there, even for the next person
+  // who signs in. The server then checks the new person against that old
+  // moment, before they had joined, and says "permission denied". So when a
+  // different person signs in on this device (or someone joins a crew), the
+  // cache starts over. Nothing unsent is lost: sign-out waits for it first.
+
+  Future<void> _cacheLock = Future<void>.value();
+
+  Future<void> _prepareCacheFor(String uid) {
+    final next = _cacheLock.then((_) async {
+      final owner = _prefs?.get('cacheOwner');
+      if (owner == uid) return;
+      if (owner != null) await _clearLocalCache();
+      await _prefs?.put('cacheOwner', uid);
+    });
+    _cacheLock = next.catchError((Object _) {});
+    return next;
+  }
+
+  Future<void> _clearLocalCache() async {
+    if (kIsWeb) return; // memory-only there
+    try {
+      await _db.terminate();
+      await _db.clearPersistence();
+    } catch (e) {
+      debugPrint('Could not clear the local cache: $e');
+    }
+  }
+
+  /// True once everything this person wrote on this device has reached the
+  /// cloud; false if it hasn't within [timeout] (e.g. no signal).
+  Future<bool> waitForPendingWrites({Duration timeout = const Duration(seconds: 8)}) async {
+    try {
+      await _db.waitForPendingWrites().timeout(timeout);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   // ---------------------------------------------------------------- auth
 
   Future<void> signInWithGoogle() async {
     final provider = GoogleAuthProvider()..setCustomParameters({'prompt': 'select_account'});
-    if (kIsWeb) {
-      await _auth.signInWithPopup(provider);
-    } else {
-      await _auth.signInWithProvider(provider);
-    }
+    final cred = kIsWeb ? await _auth.signInWithPopup(provider) : await _auth.signInWithProvider(provider);
+    await _prepareCacheFor(cred.user!.uid);
   }
 
   /// [login] is a username or an email.
-  Future<void> signIn(String login, String password) =>
-      _auth.signInWithEmailAndPassword(email: loginEmail(login), password: password);
+  Future<void> signIn(String login, String password) async {
+    final cred = await _auth.signInWithEmailAndPassword(email: loginEmail(login), password: password);
+    await _prepareCacheFor(cred.user!.uid);
+  }
 
   /// [login] is a username or an email.
   Future<void> createAccount(String name, String login, String password) async {
     final cred = await _auth.createUserWithEmailAndPassword(email: loginEmail(login), password: password);
+    await _prepareCacheFor(cred.user!.uid);
     await cred.user?.updateDisplayName(name.trim());
     await cred.user?.reload();
     notifyListeners();
@@ -194,6 +247,7 @@ class CloudService extends ChangeNotifier {
   Future<CrewRef> joinAsGuest(String name, String code) async {
     final cred = await _auth.signInAnonymously();
     final u = cred.user!;
+    await _prepareCacheFor(u.uid);
     try {
       await u.updateDisplayName(name.trim());
       await u.reload();
@@ -297,6 +351,10 @@ class CloudService extends ChangeNotifier {
     await _userDoc(u.uid).set({
       'crews': {crewId: crewName},
     }, SetOptions(merge: true));
+    // Rejoining: older cached queries for this crew predate the membership.
+    if (!alreadyMember && await waitForPendingWrites(timeout: const Duration(seconds: 3))) {
+      await _clearLocalCache();
+    }
     return CrewRef(crewId, crewName);
   }
 
@@ -351,20 +409,22 @@ class CloudService extends ChangeNotifier {
   // share. It's created through a second Firebase app instance so the admin
   // stays signed in as themselves.
 
+  static const _helperAppName = 'nong9-shared-login';
+
   Future<T> _asOtherUser<T>(Future<T> Function(FirebaseAuth auth, FirebaseFirestore db) action) async {
-    final app = await Firebase.initializeApp(
-      name: 'shared-${DateTime.now().microsecondsSinceEpoch}',
-      options: Firebase.app().options,
-    );
+    // One helper app, kept for the whole session. Deleting it afterwards
+    // breaks the main app's Firestore on Android ("FirebaseApp was deleted").
+    var app = Firebase.apps.where((a) => a.name == _helperAppName).firstOrNull;
+    if (app == null) {
+      app = await Firebase.initializeApp(name: _helperAppName, options: Firebase.app().options);
+      FirebaseFirestore.instanceFor(app: app).settings = const Settings(persistenceEnabled: false);
+    }
     final auth = FirebaseAuth.instanceFor(app: app);
     try {
       return await action(auth, FirebaseFirestore.instanceFor(app: app));
     } finally {
       try {
         await auth.signOut();
-      } catch (_) {}
-      try {
-        await app.delete();
       } catch (_) {}
     }
   }

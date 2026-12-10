@@ -129,8 +129,15 @@ Then in the Firebase console → Authentication → Sign-in method, turn on
 **Email/Password** (usernames use it too), **Anonymous** (guests) and **Google**. For Google sign-in on Android, add the
 signing key's SHA-1 (Project settings → Android app).
 
+Redeploying the website: `tool/deploy_web.sh` (add `--rules` to also publish
+`firestore.rules`). Firebase Hosting's free plan doesn't allow `.apk` files,
+so the Android app isn't served from the website.
+
 Rules tests (local emulator, no project needed):
 `cd tool/rules-test && npm install && npm test`.
+
+End-to-end test against the real project (makes throwaway accounts, then
+deletes them): `flutter test integration_test/cloud_e2e_test.dart -d <android device>`.
 
 ## Customizing
 

@@ -213,4 +213,13 @@ void main() {
     await settle();
     expect(sync.status.value, SyncStatus.live);
   });
+
+  test('settle waits for the cloud to acknowledge, and gives up without signal', () async {
+    final jay = addPlayer(store, 'Jay');
+    remote.holdAcks = Completer<void>(); // offline: writes don't complete
+    newGame([jay], []);
+    expect(await sync.settle(timeout: const Duration(milliseconds: 100)), isFalse);
+    remote.holdAcks!.complete();
+    expect(await sync.settle(), isTrue);
+  });
 }

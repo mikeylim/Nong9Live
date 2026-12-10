@@ -101,7 +101,8 @@ class CrewSettingsSection extends StatelessWidget {
   }
 }
 
-/// Asks first; guests are warned that they'll need the invite link again.
+/// Asks first; guests are warned that they'll need the invite link again,
+/// and nobody signs out with changes the cloud hasn't got yet.
 Future<void> confirmSignOut(BuildContext context, Session session) async {
   final guest = session.cloud.isGuest;
   final ok = await confirm(
@@ -114,9 +115,26 @@ Future<void> confirmSignOut(BuildContext context, Session session) async {
     confirmLabel: 'Sign out',
     destructive: guest,
   );
-  if (ok && context.mounted) {
+  if (!ok || !context.mounted) return;
+  toast(context, 'Saving to the cloud…');
+  if (await session.signOut()) {
+    if (context.mounted) Navigator.popUntil(context, (r) => r.isFirst);
+    return;
+  }
+  if (!context.mounted) return;
+  final force = await confirm(
+    context,
+    title: 'Not everything is saved yet',
+    message:
+        "Some changes haven't reached the cloud (no signal?). If you sign out now they wait on this "
+        'phone until you sign in here again, and they are lost if someone else signs in on this phone first. '
+        'Best: wait until you have a connection.',
+    confirmLabel: 'Sign out anyway',
+    destructive: true,
+  );
+  if (force && context.mounted) {
     Navigator.popUntil(context, (r) => r.isFirst);
-    await session.signOut();
+    await session.signOut(force: true);
   }
 }
 

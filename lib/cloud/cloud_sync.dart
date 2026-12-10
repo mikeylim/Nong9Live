@@ -70,6 +70,18 @@ class CloudSync {
     }
   }
 
+  /// Sends anything waiting and waits until the cloud has acknowledged it.
+  /// False if that doesn't happen within [timeout] (e.g. no signal).
+  Future<bool> settle({Duration timeout = const Duration(seconds: 8)}) async {
+    flush();
+    final end = DateTime.now().add(timeout);
+    while (_localVersion.keys.any(_isDirty)) {
+      if (DateTime.now().isAfter(end)) return false;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    return true;
+  }
+
   Future<void> dispose() async {
     flush();
     _disposed = true;

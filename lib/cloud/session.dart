@@ -189,12 +189,21 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  Future<void> signOut() async {
+  /// Signs out once everything has reached the cloud. Returns false (and
+  /// stays signed in) if it hasn't, e.g. no signal; [force] signs out anyway.
+  /// Unsent changes then wait on this device for the same person to sign in
+  /// again here.
+  Future<bool> signOut({bool force = false}) async {
+    if (!force) {
+      final synced = await (sync?.settle() ?? Future.value(true)) && await cloud.waitForPendingWrites();
+      if (!synced) return false;
+    }
     await _close();
     await _prefs.delete('crewId');
     await cloud.signOut();
     stage = SessionStage.welcome;
     notifyListeners();
+    return true;
   }
 
   Future<void> _close() async {
