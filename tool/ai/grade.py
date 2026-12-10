@@ -1,0 +1,79 @@
+"""Grades a Gemini play-by-play against a confirmed answer key, play by play.
+
+Baskets are matched by time (within a few seconds) and team; then the scorer,
+2-or-3 and the assist are checked. Names stay local (IDs -> names map).
+
+  python3 tool/ai/grade.py <truth json> <names json> <plays json> [<plays json> ...]
+"""
+import json
+import pathlib
+import sys
+
+POINTS = {'insideMade': 2, 'outsideMade': 3, 'ftMade': 1}
+
+
+def secs(t):
+    m, s = t.split(':')
+    return int(m) * 60 + float(s)
+
+
+def gemini_baskets(events, names):
+    out = []
+    for i, e in enumerate(events):
+        if e['type'] in POINTS:
+            nxt = events[i + 1] if i + 1 < len(events) else None
+            assist = names.get(nxt['player'], 'unknown') if nxt and nxt['type'] == 'assist' else 'none'
+            out.append({'t': secs(e['t']), 'team': e['team'], 'scorer': names.get(e['player'], 'unknown'),
+                        'points': POINTS[e['type']], 'assist': assist})
+    return out
+
+
+def grade(truth, names, plays_path, window=5, verbose=True):
+    g = gemini_baskets(json.loads(pathlib.Path(plays_path).read_text())['events'], names)
+    used = set()
+    found = scorer = pts = ast = ast_n = 0
+    lines = []
+    for b in truth['baskets']:
+        t = secs(b['t'])
+        cands = [(abs(x['t'] - t), i) for i, x in enumerate(g) if i not in used and x['team'] == b['team'] and abs(x['t'] - t) <= window]
+        if not cands:
+            lines.append(f"  {b['t']} {b['scorer']:12} {b['points']}pt  MISSED")
+            continue
+        i = min(cands)[1]
+        used.add(i)
+        x = g[i]
+        found += 1
+        ok_s, ok_p = x['scorer'] == b['scorer'], x['points'] == b['points']
+        scorer += ok_s
+        pts += ok_p
+        a_txt = ''
+        if b['assist'] is not None:
+            ast_n += 1
+            ok_a = x['assist'] == b['assist']
+            ast += ok_a
+            a_txt = f"  assist {'ok' if ok_a else 'WRONG: ' + x['assist']}"
+        lines.append(f"  {b['t']} {b['scorer']:12} {b['points']}pt  scorer {'ok' if ok_s else 'WRONG: ' + x['scorer']}"
+                     f"  {'' if ok_p else 'points WRONG: ' + str(x['points'])}{a_txt}")
+    extra = [x for i, x in enumerate(g) if i not in used]
+    score = {}
+    for x in g:
+        score[x['team']] = score.get(x['team'], 0) + x['points']
+    n = len(truth['baskets'])
+    print(f"\n{pathlib.Path(plays_path).name}")
+    print(f"  baskets found {found}/{n}, scorer right {scorer}/{n}, 2-or-3 right {pts}/{found}, "
+          f"assists right {ast}/{ast_n}, extra baskets {len(extra)}, score {score} (truth {truth['final_score']})")
+    if verbose:
+        print('\n'.join(lines))
+        for x in extra:
+            print(f"  EXTRA basket at {int(x['t'] // 60):02d}:{int(x['t'] % 60):02d} by {x['scorer']}")
+
+
+def main():
+    truth = json.loads(pathlib.Path(sys.argv[1]).read_text())
+    names = json.loads(pathlib.Path(sys.argv[2]).read_text())
+    for p in sys.argv[3:]:
+        grade(truth, names, p)
+
+
+if __name__ == '__main__':
+    main()
