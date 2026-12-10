@@ -133,7 +133,8 @@ Redeploying the website: `tool/deploy_web.sh` (add `--rules` to also publish
 `firestore.rules`). Firebase Hosting's free plan doesn't allow `.apk` files,
 so the Android app is shared through GitHub Releases instead:
 https://github.com/mikeylim/Nong9Live/releases/latest/download/nong9live.apk.
-Build it with `flutter build apk --release --split-per-abi --target-platform android-arm64`.
+Publish a new one with `tool/release_android.sh <x.y.z> <notes.md>` (bumps the
+version, tests, builds, pushes and uploads `nong9live.apk`).
 Always use split builds: they get version codes 2000 higher than plain builds,
 so a plain build can't install over a split one without uninstalling (which
 erases anything kept only on that phone).
