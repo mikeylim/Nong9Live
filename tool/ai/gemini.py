@@ -28,12 +28,24 @@ def youtube_url(url: str) -> str:
 
 
 def ask_about_video(
-    url: str, prompt: str, model: str, fps: float | None = None, json_out: bool = True, high_res: bool = False
+    url: str,
+    prompt: str,
+    model: str,
+    fps: float | None = None,
+    json_out: bool = True,
+    high_res: bool = False,
+    clip: tuple[int, int] | None = None,
 ) -> tuple[str, dict]:
-    """Returns (text, usageMetadata)."""
+    """Returns (text, usageMetadata). [clip] = (start, end) seconds."""
     video = {'file_data': {'file_uri': youtube_url(url)}}
+    meta = {}
     if fps:
-        video['video_metadata'] = {'fps': fps}
+        meta['fps'] = fps
+    if clip:
+        meta['start_offset'] = f'{clip[0]}s'
+        meta['end_offset'] = f'{clip[1]}s'
+    if meta:
+        video['video_metadata'] = meta
     body = {
         'contents': [{'parts': [video, {'text': prompt}]}],
         'generationConfig': {
@@ -48,11 +60,16 @@ def ask_about_video(
         headers={'x-goog-api-key': api_key(), 'Content-Type': 'application/json'},
     )
     t = time.time()
-    try:
-        with urllib.request.urlopen(req, timeout=900) as r:
-            res = json.load(r)
-    except urllib.error.HTTPError as e:
-        raise SystemExit(f'Gemini error {e.code}: {e.read().decode()[:600]}')
+    for attempt in range(6):
+        try:
+            with urllib.request.urlopen(req, timeout=900) as r:
+                res = json.load(r)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 500, 503) and attempt < 5:
+                time.sleep(10 * 2**attempt)  # busy or rate-limited: back off and retry
+                continue
+            raise SystemExit(f'Gemini error {e.code}: {e.read().decode()[:600]}')
     parts = res['candidates'][0]['content']['parts']
     text = ''.join(p.get('text', '') for p in parts if not p.get('thought'))
     usage = res.get('usageMetadata', {})
