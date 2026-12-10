@@ -25,6 +25,10 @@ service cloud.firestore {
     function isAdmin(crewId) {
       return isMember(crewId) && roleIn(crewId) == 'admin';
     }
+    // Signed in with just a name (anonymous auth): can join, can't start crews.
+    function isGuest() {
+      return request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
     function canEdit(crewId) {
       return isMember(crewId) && roleIn(crewId) in ['admin', 'scorer'];
     }
@@ -43,7 +47,7 @@ service cloud.firestore {
 
     match /crews/{crewId} {
       allow read: if isMember(crewId);
-      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow create: if signedIn() && !isGuest() && request.resource.data.ownerUid == request.auth.uid;
       // Scorekeepers can change crew-wide settings; nobody can change the owner.
       allow update: if canEdit(crewId)
         && request.resource.data.ownerUid == resource.data.ownerUid

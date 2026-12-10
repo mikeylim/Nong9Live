@@ -47,6 +47,10 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
   /// Set when the user was removed from the crew they were in.
   String? notice;
 
+  /// True while a guest is being signed in and added to a crew, so the
+  /// sign-in doesn't flash the crew list in between.
+  bool _guestJoining = false;
+
   StreamSubscription<CrewRole?>? _roleSub;
   StreamSubscription<StoreChange>? _prefsSub;
   AppStore? _localStore;
@@ -78,11 +82,14 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _onAuthChanged() {
+    if (_guestJoining) return;
     if (cloud.user == null && (stage == SessionStage.crews || isCrew)) {
-      unawaited(_close().then((_) {
-        stage = SessionStage.welcome;
-        notifyListeners();
-      }));
+      unawaited(
+        _close().then((_) {
+          stage = SessionStage.welcome;
+          notifyListeners();
+        }),
+      );
     } else if (cloud.user != null && stage == SessionStage.welcome) {
       stage = SessionStage.crews;
       unawaited(_prefs.put('mode', 'cloud'));
@@ -160,6 +167,18 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
     await _prefs.put('crewId', c.id);
     await _prefs.put('crewName', c.name);
     notifyListeners();
+  }
+
+  /// Joins a crew with just a name (no account), then opens it.
+  Future<void> joinAsGuest(String name, String code) async {
+    _guestJoining = true;
+    try {
+      final crew = await cloud.joinAsGuest(name, code);
+      _guestJoining = false;
+      await openCrew(crew);
+    } finally {
+      _guestJoining = false;
+    }
   }
 
   /// Back to the crew list (stays signed in).

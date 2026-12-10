@@ -1,24 +1,36 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../cloud/cloud_service.dart';
 
 import '../../cloud/session.dart';
 import '../../theme/app_theme.dart';
 
 /// Turns auth errors into something a person can act on (null = stay quiet).
 String? friendlyAuthError(Object e) {
+  if (e is CrewException) return e.message;
   if (e is FirebaseAuthException) {
     return switch (e.code) {
       'popup-closed-by-user' || 'cancelled-popup-request' || 'web-context-canceled' || 'canceled' => null,
       'invalid-credential' ||
       'wrong-password' ||
       'user-not-found' ||
-      'invalid-login-credentials' => 'Wrong email or password.',
-      'email-already-in-use' => 'That email already has an account. Sign in instead.',
+      'invalid-login-credentials' => 'Wrong username/email or password.',
+      'email-already-in-use' => 'That username or email is taken. Sign in instead, or pick another.',
       'weak-password' => 'Use a password with at least 6 characters.',
       'invalid-email' => "That email address doesn't look right.",
       'network-request-failed' => 'No internet connection. Try again when you have signal.',
       'too-many-requests' => 'Too many tries. Wait a minute and try again.',
-      'operation-not-allowed' => "This sign-in method isn't switched on yet (Firebase console → Authentication).",
+      'operation-not-allowed' || 'admin-restricted-operation' =>
+        "This way of signing in isn't switched on yet (Firebase console → Authentication → Sign-in method).",
+      _ => e.message ?? e.code,
+    };
+  }
+  if (e is FirebaseException) {
+    return switch (e.code) {
+      'permission-denied' => "That didn't work: the invite code may be old. Ask your crew's admin for the current one.",
+      'unavailable' => 'No connection right now. Try again when you have signal.',
       _ => e.message ?? e.code,
     };
   }
@@ -33,21 +45,30 @@ class WelcomeScreen extends StatefulWidget {
   State<WelcomeScreen> createState() => _WelcomeScreenState();
 }
 
+enum _Panel { none, account, guest }
+
 class _WelcomeScreenState extends State<WelcomeScreen> {
   final _name = TextEditingController();
-  final _email = TextEditingController();
+  final _login = TextEditingController();
   final _password = TextEditingController();
-  bool _emailMode = false;
+  final _guestName = TextEditingController();
+  final _guestCode = TextEditingController();
+  late _Panel _panel = widget.session.pendingJoinCode != null ? _Panel.guest : _Panel.none;
   bool _creating = false;
   bool _busy = false;
   String? _error;
   String? _info;
 
+  Session get _session => widget.session;
+  CloudService get _cloud => _session.cloud;
+
   @override
   void dispose() {
     _name.dispose();
-    _email.dispose();
+    _login.dispose();
     _password.dispose();
+    _guestName.dispose();
+    _guestCode.dispose();
     super.dispose();
   }
 
@@ -67,23 +88,68 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     }
   }
 
-  void _submitEmail() {
-    final cloud = widget.session.cloud;
+  void _show(_Panel p) => setState(() {
+    _panel = p;
+    _error = null;
+    _info = null;
+  });
+
+  void _submitAccount() {
     if (_creating && _name.text.trim().isEmpty) {
       setState(() => _error = 'Add your name so your crew knows who you are.');
       return;
     }
+    if (_login.text.trim().isEmpty || _password.text.isEmpty) {
+      setState(() => _error = 'Type your username (or email) and password.');
+      return;
+    }
     _run(
       () => _creating
-          ? cloud.createAccount(_name.text, _email.text, _password.text)
-          : cloud.signInWithEmail(_email.text, _password.text),
+          ? _cloud.createAccount(_name.text, _login.text, _password.text)
+          : _cloud.signIn(_login.text, _password.text),
     );
+  }
+
+  void _joinAsGuest() {
+    final code = _session.pendingJoinCode ?? CloudService.cleanCode(_guestCode.text);
+    if (_guestName.text.trim().isEmpty) {
+      setState(() => _error = 'Type your name so your crew knows who joined.');
+      return;
+    }
+    if (code.length != 6) {
+      setState(() => _error = 'Invite codes are 6 characters.');
+      return;
+    }
+    _run(() => _session.joinAsGuest(_guestName.text, code));
   }
 
   @override
   Widget build(BuildContext context) {
-    final invited = widget.session.pendingJoinCode != null;
+    final invited = _session.pendingJoinCode != null;
     const muted = Colors.white70;
+    final account = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF1F1F1F)),
+          onPressed: _busy ? null : () => _run(_cloud.signInWithGoogle),
+          icon: const Text(
+            'G',
+            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: Color(0xFF4285F4)),
+          ),
+          label: const Text('Continue with Google'),
+        ),
+        const SizedBox(height: 10),
+        if (_panel == _Panel.account)
+          _accountForm()
+        else
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
+            onPressed: _busy ? null : () => _show(_Panel.account),
+            child: const Text('Sign in with username or email'),
+          ),
+      ],
+    );
     return Theme(
       data: arenaTheme,
       child: Scaffold(
@@ -115,44 +181,25 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       textAlign: TextAlign.center,
                       style: TextStyle(color: muted, fontSize: 16),
                     ),
-                    if (invited) ...[
-                      const SizedBox(height: 20),
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppColors.orange.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppColors.orange.withValues(alpha: 0.6)),
-                        ),
-                        child: const Text(
-                          "You've been invited to a crew. Sign in and you'll join right after.",
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
                     const SizedBox(height: 28),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: const Color(0xFF1F1F1F),
-                      ),
-                      onPressed: _busy ? null : () => _run(widget.session.cloud.signInWithGoogle),
-                      icon: const Text(
-                        'G',
-                        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: Color(0xFF4285F4)),
-                      ),
-                      label: const Text('Continue with Google'),
-                    ),
-                    const SizedBox(height: 10),
-                    if (!_emailMode)
-                      OutlinedButton(
-                        style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
-                        onPressed: _busy ? null : () => setState(() => _emailMode = true),
-                        child: const Text('Use email instead'),
-                      )
-                    else
-                      _emailForm(),
+                    if (invited) ...[
+                      _guestCard(invited: true),
+                      const SizedBox(height: 24),
+                      const _OrDivider('Scorekeeper or admin? Sign in'),
+                      const SizedBox(height: 16),
+                      account,
+                    ] else ...[
+                      account,
+                      const SizedBox(height: 10),
+                      if (_panel == _Panel.guest)
+                        _guestCard(invited: false)
+                      else
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
+                          onPressed: _busy ? null : () => _show(_Panel.guest),
+                          child: const Text('Got an invite code? Join as a guest'),
+                        ),
+                    ],
                     if (_busy) ...[const SizedBox(height: 16), const Center(child: CircularProgressIndicator())],
                     if (_error != null) ...[
                       const SizedBox(height: 14),
@@ -175,7 +222,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     const SizedBox(height: 8),
                     TextButton(
                       style: TextButton.styleFrom(foregroundColor: Colors.white),
-                      onPressed: _busy ? null : widget.session.useLocal,
+                      onPressed: _busy ? null : _session.useLocal,
                       child: const Text('Use on this phone only'),
                     ),
                     const Text(
@@ -194,7 +241,63 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     );
   }
 
-  Widget _emailForm() {
+  /// Name (+ code) and you're in, view only. No account or password.
+  Widget _guestCard({required bool invited}) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.orange.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.orange.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            invited ? "You've been invited to a crew!" : 'Join as a guest',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Just your name: no email, no password. You can see all the games and stats.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white70),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _guestName,
+            textCapitalization: TextCapitalization.words,
+            autofillHints: const [AutofillHints.givenName],
+            decoration: const InputDecoration(hintText: 'Your name'),
+            onSubmitted: (_) => _joinAsGuest(),
+          ),
+          if (!invited) ...[
+            const SizedBox(height: 10),
+            TextField(
+              controller: _guestCode,
+              textCapitalization: TextCapitalization.characters,
+              textAlign: TextAlign.center,
+              maxLength: 6,
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[a-zA-Z0-9]'))],
+              style: const TextStyle(
+                fontFamily: displayFont,
+                fontWeight: FontWeight.w800,
+                fontSize: 22,
+                letterSpacing: 6,
+              ),
+              decoration: const InputDecoration(hintText: 'INVITE CODE', counterText: ''),
+              onSubmitted: (_) => _joinAsGuest(),
+            ),
+          ],
+          const SizedBox(height: 12),
+          FilledButton(onPressed: _busy ? null : _joinAsGuest, child: const Text('Join crew')),
+        ],
+      ),
+    );
+  }
+
+  Widget _accountForm() {
     return AutofillGroup(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -210,10 +313,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             const SizedBox(height: 10),
           ],
           TextField(
-            controller: _email,
+            controller: _login,
             keyboardType: TextInputType.emailAddress,
-            autofillHints: const [AutofillHints.email],
-            decoration: const InputDecoration(hintText: 'Email'),
+            autocorrect: false,
+            autofillHints: const [AutofillHints.username, AutofillHints.email],
+            decoration: InputDecoration(
+              hintText: 'Username or email',
+              helperText: _creating
+                  ? 'A username like mike23 is fine. Use an email if you want password resets.'
+                  : null,
+              helperMaxLines: 2,
+              helperStyle: const TextStyle(color: Colors.white54),
+            ),
           ),
           const SizedBox(height: 10),
           TextField(
@@ -221,12 +332,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             obscureText: true,
             autofillHints: [_creating ? AutofillHints.newPassword : AutofillHints.password],
             decoration: const InputDecoration(hintText: 'Password'),
-            onSubmitted: (_) => _submitEmail(),
+            onSubmitted: (_) => _submitAccount(),
           ),
           const SizedBox(height: 12),
-          FilledButton(onPressed: _busy ? null : _submitEmail, child: Text(_creating ? 'Create account' : 'Sign in')),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          FilledButton(onPressed: _busy ? null : _submitAccount, child: Text(_creating ? 'Create account' : 'Sign in')),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
             children: [
               TextButton(
                 style: TextButton.styleFrom(foregroundColor: Colors.white70),
@@ -240,12 +351,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 TextButton(
                   style: TextButton.styleFrom(foregroundColor: Colors.white70),
                   onPressed: () {
-                    if (_email.text.trim().isEmpty) {
+                    if (_login.text.trim().isEmpty) {
                       setState(() => _error = 'Type your email first.');
                       return;
                     }
                     _run(() async {
-                      await widget.session.cloud.sendPasswordReset(_email.text);
+                      await _cloud.sendPasswordReset(_login.text);
                       if (mounted) setState(() => _info = 'Check your email for a reset link.');
                     });
                   },
@@ -255,6 +366,32 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _OrDivider extends StatelessWidget {
+  const _OrDivider(this.label);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Expanded(child: Divider(color: Colors.white24)),
+        Flexible(
+          flex: 4,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white60, fontSize: 13),
+            ),
+          ),
+        ),
+        const Expanded(child: Divider(color: Colors.white24)),
+      ],
     );
   }
 }

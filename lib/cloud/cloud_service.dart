@@ -31,11 +31,25 @@ enum CrewRole {
 }
 
 class CrewMember {
-  CrewMember({required this.uid, required this.name, this.email, required this.role});
+  CrewMember({required this.uid, required this.name, this.email, required this.role, this.guest = false});
   final String uid;
   final String name;
   final String? email;
   final CrewRole role;
+
+  /// Joined with just a name (no account).
+  final bool guest;
+
+  /// Set for username logins (often shared, like `scorer`).
+  String? get username => CloudService.usernameOf(email);
+
+  /// How they sign in, for the members list.
+  String get loginLabel {
+    if (guest) return 'Guest';
+    final u = username;
+    if (u != null) return 'Username: $u';
+    return email ?? '';
+  }
 }
 
 class CrewException implements Exception {
@@ -64,8 +78,10 @@ class CloudService extends ChangeNotifier {
     try {
       await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
       // Offline cache everywhere, so scorekeeping works with no signal in the gym.
-      FirebaseFirestore.instance.settings =
-          const Settings(persistenceEnabled: true, cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED);
+      FirebaseFirestore.instance.settings = const Settings(
+        persistenceEnabled: true,
+        cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+      );
       final service = CloudService._(true);
       service._authSub = FirebaseAuth.instance.authStateChanges().listen((_) => service.notifyListeners());
       return service;
@@ -97,8 +113,46 @@ class CloudService extends ChangeNotifier {
     return u.email?.split('@').first ?? 'Player';
   }
 
+  /// Joined a crew with just a name; there's no password to get back in.
+  bool get isGuest => user?.isAnonymous ?? false;
+
   /// The web address of the hosted app (for invite links).
   String get webUrl => 'https://${Firebase.app().options.projectId}.web.app';
+
+  // ----------------------------------------------------------- usernames
+  //
+  // Firebase signs people in with an email address, so a username like
+  // `scorer` becomes `scorer@<usernameDomain>` behind the scenes. Nothing is
+  // ever sent to these addresses (password reset is blocked for them).
+
+  static const usernameDomain = 'nong9-live.web.app';
+  static final _usernamePattern = RegExp(r'^[a-z0-9][a-z0-9._-]{2,19}$');
+
+  /// The sign-in address for what someone typed: an email as is, or a
+  /// username mapped to its hidden address. Throws if it's neither.
+  static String loginEmail(String input) {
+    final s = input.trim();
+    if (s.contains('@')) return s;
+    final u = s.toLowerCase();
+    if (!_usernamePattern.hasMatch(u)) {
+      throw const CrewException(
+        'Usernames are 3 to 20 letters or numbers (dots, dashes and underscores are fine too). No spaces.',
+      );
+    }
+    return '$u@$usernameDomain';
+  }
+
+  /// The username behind a hidden address, or null for real emails.
+  static String? usernameOf(String? email) {
+    if (email == null || !email.endsWith('@$usernameDomain')) return null;
+    return email.substring(0, email.length - usernameDomain.length - 1);
+  }
+
+  /// What the signed-in person uses to log in (username or email).
+  String? get login {
+    final e = user?.email;
+    return usernameOf(e) ?? e;
+  }
 
   // ---------------------------------------------------------------- auth
 
@@ -111,17 +165,49 @@ class CloudService extends ChangeNotifier {
     }
   }
 
-  Future<void> signInWithEmail(String email, String password) =>
-      _auth.signInWithEmailAndPassword(email: email.trim(), password: password);
+  /// [login] is a username or an email.
+  Future<void> signIn(String login, String password) =>
+      _auth.signInWithEmailAndPassword(email: loginEmail(login), password: password);
 
-  Future<void> createAccount(String name, String email, String password) async {
-    final cred = await _auth.createUserWithEmailAndPassword(email: email.trim(), password: password);
+  /// [login] is a username or an email.
+  Future<void> createAccount(String name, String login, String password) async {
+    final cred = await _auth.createUserWithEmailAndPassword(email: loginEmail(login), password: password);
     await cred.user?.updateDisplayName(name.trim());
     await cred.user?.reload();
     notifyListeners();
   }
 
-  Future<void> sendPasswordReset(String email) => _auth.sendPasswordResetEmail(email: email.trim());
+  Future<void> sendPasswordReset(String login) async {
+    final email = loginEmail(login);
+    if (usernameOf(email) != null) {
+      throw const CrewException(
+        "Usernames don't have an email for a reset link. Ask your crew's admin: "
+        'they can change the password under Members.',
+      );
+    }
+    await _auth.sendPasswordResetEmail(email: email);
+  }
+
+  /// Joins a crew with just a name: no email, no password. The guest
+  /// account lives on this device; if it's lost, the invite link gets them
+  /// back in (as a new guest).
+  Future<CrewRef> joinAsGuest(String name, String code) async {
+    final cred = await _auth.signInAnonymously();
+    final u = cred.user!;
+    try {
+      await u.updateDisplayName(name.trim());
+      await u.reload();
+      return await joinCrew(code, name: name.trim(), guest: true);
+    } catch (_) {
+      // Wrong code or no signal: don't leave an empty guest account behind.
+      try {
+        await _auth.currentUser?.delete();
+      } catch (_) {
+        await _auth.signOut();
+      }
+      rethrow;
+    }
+  }
 
   Future<void> signOut() => _auth.signOut();
 
@@ -180,8 +266,10 @@ class CloudService extends ChangeNotifier {
 
   String inviteLink(String code) => '$webUrl/?join=$code';
 
-  Future<CrewRef> joinCrew(String rawCode) async {
-    final code = rawCode.trim().toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  static String cleanCode(String raw) => raw.trim().toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+
+  Future<CrewRef> joinCrew(String rawCode, {String? name, bool guest = false}) async {
+    final code = cleanCode(rawCode);
     final u = user!;
     final invite = await _db.collection('invites').doc(code).get();
     if (!invite.exists) {
@@ -198,10 +286,11 @@ class CloudService extends ChangeNotifier {
     if (!alreadyMember) {
       await _member(crewId, u.uid).set({
         'uid': u.uid,
-        'name': displayName,
+        'name': name ?? displayName,
         'email': u.email,
         'role': CrewRole.member.name,
         'code': code, // checked by the security rules
+        if (guest) 'guest': true,
         'joinedAt': FieldValue.serverTimestamp(),
       });
     }
@@ -235,21 +324,96 @@ class CloudService extends ChangeNotifier {
       .doc(crewId)
       .collection('members')
       .snapshots()
-      .map((snap) => [
-            for (final d in snap.docs)
-              CrewMember(
-                uid: d.id,
-                name: d.data()['name'] as String? ?? 'Player',
-                email: d.data()['email'] as String?,
-                role: CrewRole.parse(d.data()['role']) ?? CrewRole.member,
-              ),
-          ]..sort((a, b) {
+      .map(
+        (snap) =>
+            [
+              for (final d in snap.docs)
+                CrewMember(
+                  uid: d.id,
+                  name: d.data()['name'] as String? ?? 'Player',
+                  email: d.data()['email'] as String?,
+                  role: CrewRole.parse(d.data()['role']) ?? CrewRole.member,
+                  guest: d.data()['guest'] == true,
+                ),
+            ]..sort((a, b) {
               final r = a.role.index.compareTo(b.role.index);
               return r != 0 ? r : a.name.toLowerCase().compareTo(b.name.toLowerCase());
-            }));
+            }),
+      );
 
-  Future<void> setRole(String crewId, String uid, CrewRole role) =>
-      _member(crewId, uid).update({'role': role.name});
+  Future<void> setRole(String crewId, String uid, CrewRole role) => _member(crewId, uid).update({'role': role.name});
 
   Future<void> removeMember(String crewId, String uid) => _member(crewId, uid).delete();
+
+  // ------------------------------------------------------- shared logins
+  //
+  // An admin can make a username login (e.g. `scorer`) that several people
+  // share. It's created through a second Firebase app instance so the admin
+  // stays signed in as themselves.
+
+  Future<T> _asOtherUser<T>(Future<T> Function(FirebaseAuth auth, FirebaseFirestore db) action) async {
+    final app = await Firebase.initializeApp(
+      name: 'shared-${DateTime.now().microsecondsSinceEpoch}',
+      options: Firebase.app().options,
+    );
+    final auth = FirebaseAuth.instanceFor(app: app);
+    try {
+      return await action(auth, FirebaseFirestore.instanceFor(app: app));
+    } finally {
+      try {
+        await auth.signOut();
+      } catch (_) {}
+      try {
+        await app.delete();
+      } catch (_) {}
+    }
+  }
+
+  /// Creates a username login and adds it to the crew with [role].
+  Future<void> createSharedLogin({
+    required CrewRef crew,
+    required String name,
+    required String username,
+    required String password,
+    required CrewRole role,
+  }) async {
+    final email = loginEmail(username);
+    if (usernameOf(email) == null) {
+      throw const CrewException('Pick a username (no @). People type it to sign in.');
+    }
+    final code = await inviteCode(crew.id);
+    if (code == null) throw const CrewException('This crew has no invite code. Make one under Invite people.');
+    final uid = await _asOtherUser((auth, db) async {
+      final cred = await auth.createUserWithEmailAndPassword(email: email, password: password);
+      final u = cred.user!;
+      await u.updateDisplayName(name.trim());
+      // The new login joins like anyone else (the rules check the code)...
+      await db.collection('crews').doc(crew.id).collection('members').doc(u.uid).set({
+        'uid': u.uid,
+        'name': name.trim(),
+        'email': email,
+        'role': CrewRole.member.name,
+        'code': code,
+        'shared': true,
+        'joinedAt': FieldValue.serverTimestamp(),
+      });
+      await db.collection('users').doc(u.uid).set({
+        'crews': {crew.id: crew.name},
+      }, SetOptions(merge: true));
+      return u.uid;
+    });
+    // ...then the admin gives it its role.
+    if (role != CrewRole.member) await setRole(crew.id, uid, role);
+  }
+
+  /// Changes a username login's password. Everyone signed in with the old
+  /// one is signed out within the hour.
+  Future<void> changeSharedPassword({
+    required String username,
+    required String currentPassword,
+    required String newPassword,
+  }) => _asOtherUser((auth, _) async {
+    final cred = await auth.signInWithEmailAndPassword(email: loginEmail(username), password: currentPassword);
+    await cred.user!.updatePassword(newPassword);
+  });
 }

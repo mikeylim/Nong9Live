@@ -36,6 +36,8 @@ beforeEach(async () => {
 
 const as = (uid) => env.authenticatedContext(uid).firestore();
 const anon = () => env.unauthenticatedContext().firestore();
+/** Signed in with just a name (Firebase anonymous auth). */
+const guest = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous', identities: {} } }).firestore();
 
 describe('reading crew data', () => {
   test('members can read players, games and the crew', async () => {
@@ -92,6 +94,17 @@ describe('joining with an invite', () => {
     );
   });
 
+  test('guests (name only) join with the code and can watch, not edit', async () => {
+    const db = guest('g1');
+    await assertSucceeds(getDoc(doc(db, 'invites', CODE)));
+    await assertSucceeds(
+      setDoc(doc(db, `crews/${CREW}/members/g1`), { uid: 'g1', name: 'Kev', role: 'member', code: CODE, guest: true }),
+    );
+    await assertSucceeds(getDoc(doc(db, `crews/${CREW}/players/p1`)));
+    await assertFails(setDoc(doc(db, `crews/${CREW}/players/p9`), { name: 'Nope' }));
+    await assertFails(setDoc(doc(guest('g2'), `crews/${CREW}/members/g2`), { uid: 'g2', role: 'member', code: 'WRONG1' }));
+  });
+
   test('only admins can see or change the invite code', async () => {
     await assertSucceeds(getDoc(doc(as('owner'), `crews/${CREW}/private/invite`)));
     await assertFails(getDoc(doc(as('scorer'), `crews/${CREW}/private/invite`)));
@@ -135,6 +148,10 @@ describe('creating a crew', () => {
   test("you can't create a crew in someone else's name or grab admin of an existing crew", async () => {
     await assertFails(setDoc(doc(as('faker'), 'crews', 'crew3'), { name: 'X', ownerUid: 'someone' }));
     await assertFails(setDoc(doc(as('faker'), `crews/${CREW}/members/faker`), { uid: 'faker', role: 'admin' }));
+  });
+
+  test("guests can't start a crew", async () => {
+    await assertFails(setDoc(doc(guest('g1'), 'crews', 'crew4'), { name: 'Guest Crew', ownerUid: 'g1', settings: {} }));
   });
 
   test('your crew list is private', async () => {

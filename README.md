@@ -90,9 +90,21 @@ python3 tool/generate_voice.py --backup nong9live-backup.json   # whole roster f
 
 ## Crews: shared stats in the cloud
 
-Sign in (Google or email) and create or join a **crew**; everyone in it sees
-the same runs, games, players and stats, on their phone or in a web browser.
+Create or join a **crew**; everyone in it sees the same runs, games, players
+and stats, on their phone or in a web browser (https://nong9-live.web.app).
 Or skip sign-in and use the app on one phone only, like before.
+
+Three ways in:
+
+- **Google, or username/email + password:** for admins and anyone who wants
+  their own login. A username (like `mike23`) needs no email, but can't get a
+  reset link.
+- **Shared login:** an admin makes one under Settings → Members & roles →
+  *Add a shared login* (e.g. username `scorer`, role Scorekeeper) and sends it
+  to the people keeping score. Change its password there if it leaks; everyone
+  on the old one is signed out within the hour.
+- **Guest:** open the invite link, type your name, done. View only, no
+  password. Clearing the browser means tapping the link again.
 
 - **Roles:** *Admin* (invites people, sets roles), *Scorekeeper* (creates runs
   and games, keeps score, edits players), *Member* (sees everything, including
@@ -114,7 +126,7 @@ flutter build web --release && firebase deploy --only hosting --project <project
 ```
 
 Then in the Firebase console → Authentication → Sign-in method, turn on
-**Google** and **Email/Password**. For Google sign-in on Android, add the
+**Email/Password** (usernames use it too), **Anonymous** (guests) and **Google**. For Google sign-in on Android, add the
 signing key's SHA-1 (Project settings → Android app).
 
 Rules tests (local emulator, no project needed):

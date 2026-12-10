@@ -7,6 +7,7 @@ import '../../cloud/session.dart';
 import '../../data/backup_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../settings/crew_settings.dart';
 
 /// Signed in: open one of your crews, join one with a code, or start one.
 class CrewsScreen extends StatefulWidget {
@@ -103,7 +104,9 @@ class _CrewsScreenState extends State<CrewsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text('Hi, ${_cloud.displayName.split(' ').first}'),
-        actions: [TextButton(onPressed: _busy ? null : _session.signOut, child: const Text('Sign out'))],
+        actions: [
+          TextButton(onPressed: _busy ? null : () => confirmSignOut(context, _session), child: const Text('Sign out')),
+        ],
       ),
       body: Center(
         child: ConstrainedBox(
@@ -162,43 +165,45 @@ class _CrewsScreenState extends State<CrewsScreen> {
                 },
               ),
               if (!invited) ...[const SectionHeader('Join a crew'), joinCard],
-              const SectionHeader('Start a new crew'),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        "You'll be the admin: you invite people and choose who can keep score.",
-                        style: TextStyle(color: cs.onSurfaceVariant),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _crewName,
-                        textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(hintText: 'Crew name'),
-                      ),
-                      if (_hasPhoneData)
-                        CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          value: _bringPhoneData,
-                          onChanged: (v) => setState(() => _bringPhoneData = v ?? false),
-                          title: const Text(
-                            'Bring the players and games already on this phone',
-                            style: TextStyle(fontWeight: FontWeight.w600),
-                          ),
+              if (!_cloud.isGuest) ...[
+                const SectionHeader('Start a new crew'),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          "You'll be the admin: you invite people and choose who can keep score.",
+                          style: TextStyle(color: cs.onSurfaceVariant),
                         ),
-                      const SizedBox(height: 8),
-                      FilledButton.icon(
-                        onPressed: _busy ? null : _create,
-                        icon: const Icon(Icons.add_rounded),
-                        label: const Text('Create crew'),
-                      ),
-                    ],
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _crewName,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(hintText: 'Crew name'),
+                        ),
+                        if (_hasPhoneData)
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            value: _bringPhoneData,
+                            onChanged: (v) => setState(() => _bringPhoneData = v ?? false),
+                            title: const Text(
+                              'Bring the players and games already on this phone',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        const SizedBox(height: 8),
+                        FilledButton.icon(
+                          onPressed: _busy ? null : _create,
+                          icon: const Icon(Icons.add_rounded),
+                          label: const Text('Create crew'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
               if (_busy)
                 const Padding(
                   padding: EdgeInsets.all(16),
