@@ -27,14 +27,20 @@ def youtube_url(url: str) -> str:
     return f'https://www.youtube.com/watch?v={vid}'
 
 
-def ask_about_video(url: str, prompt: str, model: str, fps: float | None = None, json_out: bool = True) -> tuple[str, dict]:
+def ask_about_video(
+    url: str, prompt: str, model: str, fps: float | None = None, json_out: bool = True, high_res: bool = False
+) -> tuple[str, dict]:
     """Returns (text, usageMetadata)."""
     video = {'file_data': {'file_uri': youtube_url(url)}}
     if fps:
         video['video_metadata'] = {'fps': fps}
     body = {
         'contents': [{'parts': [video, {'text': prompt}]}],
-        'generationConfig': {'temperature': 0.2, **({'responseMimeType': 'application/json'} if json_out else {})},
+        'generationConfig': {
+            'temperature': 0.2,
+            **({'responseMimeType': 'application/json'} if json_out else {}),
+            **({'mediaResolution': 'MEDIA_RESOLUTION_HIGH'} if high_res else {}),
+        },
     }
     req = urllib.request.Request(
         API.format(model=model),
