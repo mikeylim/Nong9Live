@@ -131,7 +131,12 @@ signing key's SHA-1 (Project settings → Android app).
 
 Redeploying the website: `tool/deploy_web.sh` (add `--rules` to also publish
 `firestore.rules`). Firebase Hosting's free plan doesn't allow `.apk` files,
-so the Android app isn't served from the website.
+so the Android app is shared through GitHub Releases instead:
+https://github.com/mikeylim/Nong9Live/releases/latest/download/nong9live.apk.
+Build it with `flutter build apk --release --split-per-abi --target-platform android-arm64`.
+Always use split builds: they get version codes 2000 higher than plain builds,
+so a plain build can't install over a split one without uninstalling (which
+erases anything kept only on that phone).
 
 Rules tests (local emulator, no project needed):
 `cd tool/rules-test && npm install && npm test`.
