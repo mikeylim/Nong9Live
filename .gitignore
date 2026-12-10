@@ -55,3 +55,6 @@ android/build/
 
 # Firebase deploy cache
 .firebase/
+
+# AI test outputs (may describe people)
+tool/ai/out/
