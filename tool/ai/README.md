@@ -15,12 +15,17 @@ python3 -m venv tool/ai/.venv && tool/ai/.venv/bin/pip install -r tool/ai/requir
 `GEMINI_API_KEY` goes in `.env` at the repo root (git-ignored).
 
 ## Each game day
-1. **Photos:** put that day's photos in `tool/ai/photos/<YYYY-MM-DD>/`, named by
-   player: `Dohyun.jpg`, `Dohyun_back.jpg` (views: front, back, side). Full body,
-   shoes visible, taken in the gym. Group photos also work: `group_black.jpg`
-   plus a line in `groups.txt`: `group_black.jpg: Dohyun, Jaeho, Taehan` (left to right).
-2. **Line-ups from the app** (joins briefly as a view-only guest, then leaves):
+1. **Photos:** in the app, open the run → **Check-in photos** → front and back of
+   each player (full body, shoes visible). Admins and scorekeepers only; deleted
+   after 30 days. (Or drop files in `tool/ai/photos/<YYYY-MM-DD>/` named by player:
+   `Dohyun_front.jpg`, `Dohyun_back.jpg`; group photos: `group_black.jpg` plus a
+   line in `groups.txt`: `group_black.jpg: Dohyun, Jaeho, Taehan`, left to right.)
+2. **Line-ups and photos from the app:**
    `NODE_PATH=tool/rules-test/node_modules node tool/ai/fetch_games.cjs <invite code> <YYYY-MM-DD>`
+   Photos download into `tool/ai/photos/<date>/` when `.env` has a scorekeeper login
+   (`NONG9_STATS_LOGIN=stats`, `NONG9_STATS_PASSWORD=...`; a shared login the admin
+   makes under Members & roles). Without it, it joins briefly as a view-only guest
+   and gets only the line-ups.
 3. **Roster from the photos** for the game on the video:
    `tool/ai/.venv/bin/python tool/ai/photo_roster.py <video> --photos tool/ai/photos/<date> --crew tool/ai/out/crew_<date>.json --game <n>`
 4. **Play-by-play:** `python3 tool/ai/playbyplay.py <video>` (`--dry-run` shows what's sent).

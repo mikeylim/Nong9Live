@@ -6,6 +6,7 @@
 // Leaves one empty, member-less crew document behind (the rules don't let
 // anyone delete a crew); it's invisible in the app.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -13,6 +14,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:nong9live/cloud/checkins.dart';
 import 'package:nong9live/cloud/cloud_service.dart';
 import 'package:nong9live/cloud/cloud_sync.dart';
 import 'package:nong9live/cloud/firestore_remote.dart';
@@ -115,6 +118,24 @@ void main() {
     await adminSync.dispose();
     step('admin game synced to the cloud (sync status: live)');
 
+    // 3b. Check-in photo: shrunk, stripped, saved as a list entry + the photo.
+    final checkins = CheckinService(FirestoreCheckins(db, crew.id));
+    final photo = img.Image(width: 900, height: 1600);
+    img.fill(photo, color: img.ColorRgb8(20, 20, 20));
+    await checkins.add(
+      gameDayId: day.id,
+      playerId: jay.id,
+      view: CheckinView.front,
+      photo: img.encodeJpg(photo),
+    );
+    expect(await cloud.waitForPendingWrites(), isTrue);
+    final checkinPath = 'crews/${crew.id}/checkinPhotos/${checkinId(day.id, jay.id, CheckinView.front)}';
+    final stored = await server(checkinPath);
+    final storedImg = img.decodeJpg(base64Decode(stored!['data'] as String))!;
+    expect(storedImg.height, 1280);
+    expect((await server('crews/${crew.id}/checkins/${checkinId(day.id, jay.id, CheckinView.front)}'))?['view'], 'front');
+    step('check-in photo uploaded (shrunk to ${storedImg.width}x${storedImg.height})');
+
     // 4. Admin changes the shared password.
     await cloud.changeSharedPassword(username: scorerLogin, currentPassword: pw1, newPassword: pw2);
     expect(auth.currentUser?.uid, adminUid);
@@ -136,7 +157,8 @@ void main() {
     expect(await scorerSync.settle(), isTrue, reason: 'cloud acknowledged the scorer play');
     expect(((await server('crews/${crew.id}/games/${game.id}'))?['events'] as List).length, 2);
     await scorerSync.dispose();
-    step('scorekeeper: old password rejected, new one works, game synced down and a play synced up');
+    expect(await server(checkinPath), isNotNull, reason: 'scorekeepers can open check-in photos');
+    step('scorekeeper: old password rejected, new one works, game synced down and a play synced up, sees check-ins');
 
     // 6. Guest: name + code only, sees everything, can't edit or start a crew.
     await signOutSafely(cloud);
@@ -160,9 +182,10 @@ void main() {
       db.collection('crews').doc().set({'name': 'Guest crew', 'ownerUid': guestUid, 'settings': {}}),
       throwsA(isA<FirebaseException>()),
     );
+    await expectLater(server(checkinPath), throwsA(isA<FirebaseException>()));
     await cloud.leaveCrew(crew.id);
     await auth.currentUser!.delete();
-    step("guest joined with just a name, sees the game, can't edit or start a crew");
+    step("guest joined with just a name, sees the game, can't edit, start a crew or see check-in photos");
 
     // 7. A wrong code doesn't leave a stray guest account signed in.
     await expectLater(cloud.joinAsGuest('Nobody', 'ZZZZZZ'), throwsA(isA<CrewException>()));
@@ -175,6 +198,9 @@ void main() {
     await auth.currentUser!.delete();
     await cloud.signIn(adminLogin, adminPw);
     final base = 'crews/${crew.id}';
+    expect(await checkins.cleanUp(now: DateTime.now().add(const Duration(days: 31))), 1);
+    expect(await cloud.waitForPendingWrites(), isTrue);
+    expect(await server(checkinPath), isNull, reason: '30-day clean-up removed the photo');
     await db.doc('$base/games/${game.id}').delete();
     await db.doc('$base/gameDays/${day.id}').delete();
     await db.doc('$base/players/${jay.id}').delete();

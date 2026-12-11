@@ -136,6 +136,29 @@ describe('roles', () => {
   });
 });
 
+describe('check-in photos', () => {
+  const meta = { gameDayId: 'd1', playerId: 'p1', view: 'front', takenAt: '2026-12-15T19:00:00Z', thumb: 'abc' };
+  test('scorekeepers and admins take and see them', async () => {
+    await assertSucceeds(setDoc(doc(as('scorer'), `crews/${CREW}/checkins/d1_p1_front`), meta));
+    await assertSucceeds(setDoc(doc(as('scorer'), `crews/${CREW}/checkinPhotos/d1_p1_front`), { data: 'xyz' }));
+    await assertSucceeds(getDoc(doc(as('owner'), `crews/${CREW}/checkinPhotos/d1_p1_front`)));
+    await assertSucceeds(deleteDoc(doc(as('owner'), `crews/${CREW}/checkins/d1_p1_front`)));
+  });
+
+  test('members and guests can neither see nor add them', async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `crews/${CREW}/checkinPhotos/x`), { data: 'xyz' }));
+    await assertFails(getDoc(doc(as('member'), `crews/${CREW}/checkinPhotos/x`)));
+    await assertFails(getDocs(collection(as('member'), `crews/${CREW}/checkins`)));
+    await assertFails(setDoc(doc(as('member'), `crews/${CREW}/checkins/y`), meta));
+    await assertFails(getDoc(doc(as('stranger'), `crews/${CREW}/checkinPhotos/x`)));
+  });
+
+  test('oversized photos are refused', async () => {
+    await assertFails(setDoc(doc(as('scorer'), `crews/${CREW}/checkinPhotos/big`), { data: 'x'.repeat(900001) }));
+    await assertFails(setDoc(doc(as('scorer'), `crews/${CREW}/checkins/big`), { ...meta, thumb: 'x'.repeat(60001) }));
+  });
+});
+
 describe('creating a crew', () => {
   test('you can create a crew you own and make yourself its admin', async () => {
     const db = as('founder');

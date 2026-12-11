@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../app.dart' show maybeSession;
 import '../../data/app_store.dart';
 import '../../logic/format.dart';
 import '../../logic/stats.dart';
@@ -19,6 +20,7 @@ import '../game/live_game_screen.dart';
 import '../game/team_builder_screen.dart';
 import '../players/player_detail_screen.dart';
 import '../video/video_screen.dart';
+import 'checkin_screen.dart';
 import 'game_day_form.dart';
 
 /// Opens the team builder for the next game of [day].
@@ -59,6 +61,7 @@ class GameDayScreen extends StatelessWidget {
     final attendees = day.attendeeIds.map(store.player).whereType<Player>().toList();
     final cs = Theme.of(context).colorScheme;
     final hasFinished = games.any((g) => g.isFinished);
+    final checkins = maybeSession(context)?.checkins;
 
     return Scaffold(
       appBar: AppBar(
@@ -142,6 +145,10 @@ class GameDayScreen extends StatelessWidget {
                 onTap: store.canEdit ? () => _editNotes(context, store, day) : null,
               ),
             ),
+          ],
+          if (store.canEdit && checkins != null) ...[
+            const SizedBox(height: 10),
+            CheckinTile(dayId: day.id, attendees: attendees.length, service: checkins),
           ],
           SectionHeader('Games', padding: const EdgeInsets.fromLTRB(4, 24, 0, 10)),
           for (final g in games) ...[

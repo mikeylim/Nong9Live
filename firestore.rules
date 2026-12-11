@@ -8,6 +8,7 @@ rules_version = '2';
 // crews/{crewId}/members/{uid}   role: admin | scorer | member
 // crews/{crewId}/private/invite  the current invite code (admins only)
 // crews/{crewId}/{players|gameDays|games|photos}/{id}   the crew's data
+// crews/{crewId}/{checkins|checkinPhotos}/{id}         game-day photos for the AI (admins, scorekeepers)
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
@@ -93,6 +94,20 @@ service cloud.firestore {
       match /photos/{id} {
         allow read: if isMember(crewId);
         allow write: if canEdit(crewId);
+      }
+      // Game-day check-in photos for the AI: admins and scorekeepers only.
+      // The list doc carries a small thumbnail; the photo itself is separate.
+      match /checkins/{id} {
+        allow read, delete: if canEdit(crewId);
+        allow create, update: if canEdit(crewId)
+          && request.resource.data.thumb is string
+          && request.resource.data.thumb.size() < 60000;
+      }
+      match /checkinPhotos/{id} {
+        allow read, delete: if canEdit(crewId);
+        allow create, update: if canEdit(crewId)
+          && request.resource.data.data is string
+          && request.resource.data.data.size() < 900000;
       }
     }
   }

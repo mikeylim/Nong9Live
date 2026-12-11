@@ -8,6 +8,7 @@ import 'package:hive_ce/hive.dart';
 
 import '../data/app_store.dart';
 import '../data/backup_service.dart';
+import 'checkins.dart';
 import 'cloud_service.dart';
 import 'cloud_sync.dart';
 import 'firestore_remote.dart';
@@ -40,6 +41,9 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
   CloudSync? sync;
   CrewRef? crew;
   CrewRole? role;
+
+  /// Game-day photos for the AI (crew mode only; admins and scorekeepers).
+  CheckinService? checkins;
 
   /// Invite code from a link like `.../?join=ABC123` (web).
   String? pendingJoinCode;
@@ -138,10 +142,18 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
       _prefs.put('device', jsonEncode(s.settings.deviceJson()));
     });
     var sawRole = false;
+    var cleanedUp = false;
+    final ch = CheckinService(FirestoreCheckins(FirebaseFirestore.instance, c.id));
     _roleSub = cloud.watchMyRole(c.id).listen((r) {
       role = r;
       s.setCanEdit(r?.canEdit ?? false);
       if (r != null) sawRole = true;
+      if ((r?.canEdit ?? false) && !cleanedUp) {
+        cleanedUp = true; // once per opening: photos past their 30 days
+        unawaited(ch.cleanUp().then((n) {
+          if (n > 0) debugPrint('Deleted $n old check-in photos');
+        }, onError: (Object e) => debugPrint('check-in clean-up: $e')));
+      }
       if (r == null && sawRole) {
         // Removed from the crew while using it.
         notice = 'You are no longer a member of ${c.name}.';
@@ -160,6 +172,7 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
 
     store = s;
     sync = sy;
+    checkins = ch;
     crew = c;
     stage = SessionStage.ready;
     pendingJoinCode = null;
@@ -213,6 +226,7 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
     _prefsSub = null;
     final oldSync = sync;
     sync = null;
+    checkins = null;
     crew = null;
     role = null;
     // The old store isn't disposed: widgets may still be detaching from it

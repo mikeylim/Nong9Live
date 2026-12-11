@@ -113,6 +113,10 @@ Three ways in:
 - **Inviting:** Settings → Invite people → share the link
   (`https://<project>.web.app/?join=CODE`) or the 6-letter code.
 - **Offline:** scoring works with no signal; changes sync when you reconnect.
+- **Check-in photos:** on a run's page, admins and scorekeepers take a front and
+  back photo of each player (full body, shoes visible) for the AI that reads game
+  videos (`tool/ai/`). Shrunk and stripped of location data on the phone, visible
+  only to admins and scorekeepers, deleted after 30 days.
 - **Bringing existing data:** when creating a crew you can upload what's
   already on your phone.
 
