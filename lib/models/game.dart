@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'game_event.dart';
+import 'video_link.dart';
 
 enum ScoringMode {
   /// Regular basketball: FT 1, inside 2, outside 3.
@@ -123,7 +124,9 @@ class Game {
     this.clockRemainingMs,
     this.clockStartedAt,
     this.mvpOverrideId,
-  }) : createdAt = createdAt ?? DateTime.now();
+    List<VideoLink>? videos,
+  })  : createdAt = createdAt ?? DateTime.now(),
+        videos = videos ?? <VideoLink>[];
 
   final String id;
   final String gameDayId;
@@ -140,6 +143,10 @@ class Game {
   int? clockRemainingMs;
   DateTime? clockStartedAt;
   String? mvpOverrideId;
+
+  /// YouTube recording(s) of this game: usually one, more if it was filmed
+  /// in parts.
+  List<VideoLink> videos;
 
   bool get isLive => status == GameStatus.live;
   bool get isFinished => status == GameStatus.finished;
@@ -179,6 +186,7 @@ class Game {
         'clockRemainingMs': clockRemainingMs,
         'clockStartedAt': clockStartedAt?.toIso8601String(),
         'mvpOverrideId': mvpOverrideId,
+        if (videos.isNotEmpty) 'videos': videos.map((v) => v.toJson()).toList(),
       };
 
   factory Game.fromJson(Map<String, dynamic> j) => Game(
@@ -196,5 +204,8 @@ class Game {
         clockRemainingMs: (j['clockRemainingMs'] as num?)?.toInt(),
         clockStartedAt: DateTime.tryParse(j['clockStartedAt'] as String? ?? ''),
         mvpOverrideId: j['mvpOverrideId'] as String?,
+        videos: ((j['videos'] as List?) ?? [])
+            .map((v) => VideoLink.fromJson((v as Map).cast<String, dynamic>()))
+            .toList(),
       );
 }

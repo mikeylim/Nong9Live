@@ -1,14 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../app.dart' show maybeSession;
 import '../../data/app_store.dart';
 import '../../logic/format.dart';
 import '../../logic/stats.dart';
-import '../../logic/youtube.dart';
 import '../../models/game.dart';
 import '../../models/game_day.dart';
 import '../../models/player.dart';
@@ -20,6 +17,7 @@ import '../game/live_game_screen.dart';
 import '../game/team_builder_screen.dart';
 import '../players/player_detail_screen.dart';
 import '../video/video_screen.dart';
+import '../video/video_widgets.dart';
 import 'checkin_screen.dart';
 import 'game_day_form.dart';
 
@@ -166,23 +164,40 @@ class GameDayScreen extends StatelessWidget {
               'No games yet. They show up here as soon as the scorekeeper starts one.',
               style: TextStyle(color: cs.onSurfaceVariant),
             ),
-          SectionHeader(
-            'Videos',
-            padding: const EdgeInsets.fromLTRB(4, 28, 0, 10),
-            trailing: store.canEdit
-                ? TextButton.icon(
-                    icon: const Icon(Icons.add_link_rounded),
-                    label: const Text('Add'),
-                    onPressed: () => addVideo(context, store, day),
-                  )
-                : null,
-          ),
-          if (day.videos.isEmpty && !store.canEdit)
-            Text('No video yet.', style: TextStyle(color: cs.onSurfaceVariant))
-          else if (day.videos.isEmpty)
-            _AddVideoPlaceholder(onTap: () => addVideo(context, store, day))
-          else
-            for (final v in day.videos) ...[_VideoCard(day: day, video: v), const SizedBox(height: 10)],
+          // Videos now belong to games; older runs may still have run-level ones.
+          if (day.videos.isNotEmpty) ...[
+            SectionHeader('Videos not linked to a game', padding: const EdgeInsets.fromLTRB(4, 28, 0, 6)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+              child: Text(
+                store.canEdit
+                    ? 'Videos now live inside each game. Use ⋮ → Move to a game, and its sync comes along.'
+                    : 'Videos now live inside each game.',
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+              ),
+            ),
+            for (final v in day.videos)
+              VideoCard(
+                video: v,
+                fallbackTitle: 'Run video',
+                canEdit: store.canEdit,
+                onWatch: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => VideoScreen(dayId: day.id, videoLinkId: v.id)),
+                ),
+                onRename: (t) {
+                  v.title = t;
+                  store.saveGameDay(day);
+                },
+                onRemove: () {
+                  day.videos.removeWhere((x) => x.id == v.id);
+                  store.saveGameDay(day);
+                },
+                extraActions: [
+                  if (games.isNotEmpty) ('Move to a game', () => _moveVideoToGame(context, store, day, v)),
+                ],
+              ),
+          ],
           if (hasFinished) ..._dayLeaders(context, store, stats, day),
         ],
       ),
@@ -387,6 +402,11 @@ class GameDayScreen extends StatelessWidget {
       final l = stats.dayTotals(day.id)[mvp.id]!;
       b.writeln('👑 Day MVP: ${mvp.displayName} (${l.pts} pts, ${l.reb} reb, ${l.ast} ast, ${l.wins}-${l.losses})');
     }
+    for (final g in store.gamesFor(day.id)) {
+      for (final v in g.videos) {
+        b.writeln('🎥 ${g.title}${v.title == null ? '' : ' (${v.title})'}: ${v.url}');
+      }
+    }
     for (final v in day.videos) {
       b.writeln('🎥 ${v.title ?? 'Video'}: ${v.url}');
     }
@@ -394,237 +414,36 @@ class GameDayScreen extends StatelessWidget {
   }
 }
 
-/// Prompts for a YouTube link and attaches it to [day].
-Future<void> addVideo(BuildContext context, AppStore store, GameDay day) async {
-  final urlC = TextEditingController();
-  final titleC = TextEditingController();
-  final clip = await Clipboard.getData(Clipboard.kTextPlain);
-  if (clip?.text != null && parseYoutubeId(clip!.text!) != null) urlC.text = clip.text!.trim();
-  if (!context.mounted) return;
-  final ok = await showDialog<bool>(
+/// Moves an older run-level video into one of the run's games (keeping its
+/// sync: it's based on clock time, so it still lines up).
+Future<void> _moveVideoToGame(BuildContext context, AppStore store, GameDay day, VideoLink v) async {
+  final games = store.gamesFor(day.id);
+  final target = await showModalBottomSheet<Game>(
     context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setState) {
-        final id = parseYoutubeId(urlC.text);
-        return AlertDialog(
-          title: const Text('Add YouTube video'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: urlC,
-                autofocus: urlC.text.isEmpty,
-                keyboardType: TextInputType.url,
-                decoration: InputDecoration(
-                  hintText: 'https://youtu.be/...',
-                  prefixIcon: const Icon(Icons.link_rounded),
-                  errorText: urlC.text.isNotEmpty && id == null ? "That doesn't look like a YouTube link" : null,
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: titleC,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(hintText: 'Title (optional), e.g. "Full run, part 1"'),
-              ),
-              if (id != null) ...[
-                const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: Image.network(
-                      youtubeThumbnail(id),
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const ColoredBox(color: Colors.black26),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: id == null ? null : () => Navigator.pop(ctx, true), child: const Text('Add')),
-          ],
-        );
-      },
+    builder: (ctx) => SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          Text('Which game is this video?', style: Theme.of(ctx).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          for (final g in games)
+            ListTile(
+              leading: const Icon(Icons.sports_basketball_rounded),
+              title: Text(g.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text('${g.teams[0].name} vs ${g.teams[1].name}'),
+              onTap: () => Navigator.pop(ctx, g),
+            ),
+        ],
+      ),
     ),
   );
-  if (ok != true) return;
-  final id = parseYoutubeId(urlC.text)!;
-  day.videos.add(
-    VideoLink(
-      id: newId(),
-      url: urlC.text.trim(),
-      videoId: id,
-      title: titleC.text.trim().isEmpty ? null : titleC.text.trim(),
-    ),
-  );
-  store.saveGameDay(day);
-}
-
-class _AddVideoPlaceholder extends StatelessWidget {
-  const _AddVideoPlaceholder({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: cs.outline, width: 1.2),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.smart_display_rounded, color: Color(0xFFFF0033), size: 36),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Add the YouTube recording', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Paste the link once it is uploaded. Sync it to a game and every play becomes a tap-to-watch highlight.',
-                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _VideoCard extends StatelessWidget {
-  const _VideoCard({required this.day, required this.video});
-  final GameDay day;
-  final VideoLink video;
-
-  @override
-  Widget build(BuildContext context) {
-    final store = context.read<AppStore>();
-    final cs = Theme.of(context).colorScheme;
-    void watch() => Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => VideoScreen(dayId: day.id, videoLinkId: video.id),
-      ),
-    );
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: watch,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.network(
-                    youtubeThumbnail(video.videoId),
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => Container(
-                      color: Colors.black,
-                      alignment: Alignment.center,
-                      child: const Icon(Icons.wifi_off_rounded, color: Colors.white38),
-                    ),
-                  ),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Colors.transparent, Colors.black54],
-                      ),
-                    ),
-                  ),
-                  const Center(child: Icon(Icons.play_circle_fill_rounded, size: 64, color: Colors.white)),
-                  Positioned(
-                    left: 12,
-                    top: 12,
-                    child: video.isSynced
-                        ? const Pill('SYNCED', color: AppColors.win, filled: true, icon: Icons.link_rounded)
-                        : const Pill('NOT SYNCED', color: Colors.black54, filled: true),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      video.title ?? 'Game footage',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                    ),
-                  ),
-                  PopupMenuButton<String>(
-                    icon: Icon(Icons.more_vert_rounded, color: cs.onSurfaceVariant),
-                    onSelected: (v) async {
-                      switch (v) {
-                        case 'youtube':
-                          await launchUrl(
-                            Uri.parse(youtubeWatchUrl(video.videoId)),
-                            mode: LaunchMode.externalApplication,
-                          );
-                        case 'rename':
-                          final c = TextEditingController(text: video.title ?? '');
-                          final t = await showDialog<String>(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              title: const Text('Video title'),
-                              content: TextField(controller: c, autofocus: true),
-                              actions: [
-                                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-                                FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
-                              ],
-                            ),
-                          );
-                          if (t != null) {
-                            video.title = t.trim().isEmpty ? null : t.trim();
-                            store.saveGameDay(day);
-                          }
-                        case 'remove':
-                          if (await confirm(
-                            context,
-                            title: 'Remove video?',
-                            confirmLabel: 'Remove',
-                            destructive: true,
-                          )) {
-                            day.videos.removeWhere((x) => x.id == video.id);
-                            store.saveGameDay(day);
-                          }
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(value: 'youtube', child: Text('Open in YouTube')),
-                      if (store.canEdit) ...const [
-                        PopupMenuItem(value: 'rename', child: Text('Rename')),
-                        PopupMenuItem(value: 'remove', child: Text('Remove')),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  if (target == null) return;
+  store.batch(() {
+    day.videos.removeWhere((x) => x.id == v.id);
+    target.videos.add(v);
+    store.saveGame(target);
+    store.saveGameDay(day);
+  });
+  if (context.mounted) toast(context, 'Moved to ${target.title}');
 }

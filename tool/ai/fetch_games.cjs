@@ -67,6 +67,7 @@ const email = login && (login.includes('@') ? login : `${login.toLowerCase()}@no
       for (const g of games.sort((a, b) => a.number - b.number)) {
         console.log(`  game ${g.number} (${g.status}, ${g.events.length} plays): ` +
           g.teams.map((t) => `${t.name}: ${t.playerIds.map((i) => names[i] || '?').join(', ')}`).join('  vs  '));
+        for (const v of g.videos || []) console.log(`    video: ${v.url}${v.title ? ` (${v.title})` : ''}`);
       }
       console.log('saved', path.relative(root, out));
 

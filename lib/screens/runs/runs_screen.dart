@@ -608,7 +608,7 @@ class _GameDayCard extends StatelessWidget {
                     Row(
                       children: [
                         Expanded(child: Text(relativeDay(day.date), style: Theme.of(context).textTheme.titleMedium)),
-                        if (day.videos.isNotEmpty) ...[
+                        if (day.videos.isNotEmpty || games.any((g) => g.videos.isNotEmpty)) ...[
                           const Icon(Icons.smart_display_rounded, color: Color(0xFFFF0033), size: 20),
                           const SizedBox(width: 4),
                         ],

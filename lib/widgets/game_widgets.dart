@@ -43,6 +43,10 @@ class GameScoreCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Text(g.rules.summary, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
                   const Spacer(),
+                  if (g.videos.isNotEmpty) ...[
+                    const Icon(Icons.smart_display_rounded, color: Color(0xFFFF0033), size: 20),
+                    const SizedBox(width: 6),
+                  ],
                   if (g.isLive) const LivePill() else Pill('FINAL', color: cs.onSurfaceVariant),
                 ],
               ),

@@ -14,7 +14,7 @@ each player.
 | **Game summary** | Final score with confetti, auto MVP (Game Score, override-able), box score per team, play-by-play, share as text, **Next game** → winner stays / run it back / new teams. |
 | **Players** | Trading-card profiles: photo **or a custom cartoon avatar** (skin, hair, expression, facial hair, glasses/goggles, headband, jersey + number, or 🎲 surprise me), nickname, jersey #, positions (G/F/C), height/weight (cm/kg or ft/lb), shooting hand, 6 ratings → OVR, strengths & weaknesses, bio. Career splits, streaks, career highs, points-per-game chart, attribute radar, best teammates (win % together), game log. |
 | **Stats** | Leaderboards (PPG, RPG, APG, SPG, BPG, Win %, Wins, Impact, FG%, 3P%, FT%, GP) with podium, plus a hall of shame 🤡 (airballs, fouls, turnovers) and single-game records. All time / this year / last 30 days. |
-| **YouTube** | Attach the recording(s) to a run, watch inside the app. **Sync** once (pause on a tip-off, tap Sync) and every logged play becomes a tap-to-jump moment. Filter by game or player ("all of Jay's buckets"). Open in the YouTube app any time. |
+| **YouTube** | Each game gets its own video: add the link on the game's page and watch it inside the app. **Sync** once (pause on the tip-off, tap Sync) and every play in that game becomes a tap-to-jump moment. Filter by player ("all of Jay's buckets"). Filmed in parts? Add each part. Older runs' run-level videos can be moved into a game. |
 | **Ref mode** | Soundboard: whistle, swish/+1/+2/+3, airball (sad trombone), brick, block, steal, travel, timeout horn, crowd, air horn, tip-off, game-over buzzer. 24/14 shot clock with countdown beeps. Text-to-speech announcer ("Jay for three!", "Rejected!", "Game point, Black!") + say-anything box. The same sounds fire automatically while scoring (toggle in Settings). |
 | **Data** | Everything stays on the phone (offline at the gym). Export/restore a backup file (photos included) to move phones or hand scoring to someone else. Demo data to try it out. |
 
@@ -43,7 +43,7 @@ publishing to the Play Store.
 ```
 lib/
   main.dart, app.dart          app start, providers, bottom tabs
-  models/                      Player, GameDay (+VideoLink), Game (+rules/teams), GameEvent, AppSettings
+  models/                      Player, GameDay, Game (+rules/teams/videos), VideoLink, GameEvent, AppSettings
   data/                        AppStore (Hive, in-memory + write-through), backup, photos, demo data
   logic/                       stats engine, scoring rules, team balancer, YouTube parsing, formatting
   services/                    SoundService (SFX + TTS), Announcer (which sound/line for a play)
@@ -169,4 +169,4 @@ deletes them): `flutter test integration_test/cloud_e2e_test.dart -d <android de
   the next step is cloud sync (e.g. Firebase). Every model is already plain
   JSON, so that's a contained change in `AppStore`.
 - Video sync assumes one continuous recording per video. If the camera was
-  stopped between games, upload or add the parts as separate videos and sync each one.
+  stopped mid-game, add the parts to the game separately and sync each one.

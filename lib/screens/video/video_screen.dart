@@ -14,12 +14,22 @@ import '../../models/player.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 
-/// Watches a game day's YouTube recording. Once synced, every logged play
-/// becomes a jump-to moment in the video.
+/// Watches a game's YouTube recording (or an older run-level one). Once
+/// synced, every logged play becomes a jump-to moment in the video.
 class VideoScreen extends StatefulWidget {
-  const VideoScreen({super.key, required this.dayId, required this.videoLinkId, this.startAt, this.focusGameId});
+  const VideoScreen({
+    super.key,
+    required this.dayId,
+    required this.videoLinkId,
+    this.gameId,
+    this.startAt,
+    this.focusGameId,
+  });
   final String dayId;
   final String videoLinkId;
+
+  /// The game the video belongs to; null for an older run-level video.
+  final String? gameId;
 
   /// Wall-clock moment to jump to (works once the video is synced).
   final DateTime? startAt;
@@ -61,7 +71,22 @@ class _VideoScreenState extends State<VideoScreen> {
   }
 
   GameDay? get _day => _store.gameDay(widget.dayId);
-  VideoLink? get _video => _day?.videos.where((v) => v.id == widget.videoLinkId).firstOrNull;
+  Game? get _owner => widget.gameId == null ? null : _store.game(widget.gameId!);
+
+  /// The videos this one sits among: its game's parts, or the run's videos.
+  List<VideoLink> get _siblings => widget.gameId != null ? (_owner?.videos ?? const []) : (_day?.videos ?? const []);
+  VideoLink? get _video => _siblings.where((v) => v.id == widget.videoLinkId).firstOrNull;
+
+  /// The games whose plays this video can show.
+  List<Game> _gamesShown(AppStore store) {
+    final owner = _owner;
+    return owner != null ? [owner] : store.gamesFor(widget.dayId);
+  }
+
+  void _saveVideo() {
+    final owner = _owner;
+    owner != null ? _store.saveGame(owner) : _store.saveGameDay(_day!);
+  }
 
   Future<void> _seek(int seconds) async {
     await _yt.seekTo(seconds: (seconds - _leadIn).clamp(0, 1 << 30).toDouble(), allowSeekAhead: true);
@@ -69,10 +94,9 @@ class _VideoScreenState extends State<VideoScreen> {
   }
 
   void _setAnchor(DateTime moment, double videoSeconds) {
-    final day = _day!;
     final v = _video!;
     v.anchorMs = moment.millisecondsSinceEpoch - (videoSeconds * 1000).round();
-    _store.saveGameDay(day);
+    _saveVideo();
     toast(context, 'Synced! Tap any play to jump to it.');
   }
 
@@ -81,8 +105,7 @@ class _VideoScreenState extends State<VideoScreen> {
     await _yt.pauseVideo();
     final now = await _yt.currentTime;
     if (!mounted) return;
-    final day = _day!;
-    final games = _store.gamesFor(day.id).where((g) => g.startedAt != null).toList();
+    final games = _gamesShown(_store).where((g) => g.startedAt != null).toList();
     final picked = await showModalBottomSheet<DateTime>(
       context: context,
       isScrollControlled: true,
@@ -97,14 +120,16 @@ class _VideoScreenState extends State<VideoScreen> {
     final day = store.gameDay(widget.dayId);
     final video = _video;
     if (day == null || video == null) return const Scaffold(body: SizedBox.shrink());
-    final games = store.gamesFor(day.id);
+    final games = _gamesShown(store);
+    final siblings = _siblings;
+    final owner = _owner;
     final cs = Theme.of(context).colorScheme;
     final players = {for (final g in games) ...g.allPlayerIds}.map(store.player).whereType<Player>().toList()
       ..sort((a, b) => a.displayName.compareTo(b.displayName));
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(video.title ?? 'Game footage', overflow: TextOverflow.ellipsis),
+        title: Text(video.title ?? owner?.title ?? 'Game footage', overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
             tooltip: 'Open in YouTube',
@@ -126,22 +151,22 @@ class _VideoScreenState extends State<VideoScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
               children: [
-                if (day.videos.length > 1) ...[
+                if (siblings.length > 1) ...[
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
-                        for (final v in day.videos)
+                        for (final v in siblings)
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
                             child: ChoiceChip(
                               avatar: const Icon(Icons.smart_display_rounded, size: 18),
-                              label: Text(v.title ?? 'Video ${day.videos.indexOf(v) + 1}'),
+                              label: Text(v.title ?? '${owner == null ? 'Video' : 'Part'} ${siblings.indexOf(v) + 1}'),
                               selected: v.id == video.id,
                               onSelected: (_) => Navigator.pushReplacement(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => VideoScreen(dayId: day.id, videoLinkId: v.id),
+                                  builder: (_) => VideoScreen(dayId: day.id, videoLinkId: v.id, gameId: widget.gameId),
                                 ),
                               ),
                             ),
@@ -162,13 +187,16 @@ class _VideoScreenState extends State<VideoScreen> {
                         selected: _highlightsOnly,
                         onSelected: (v) => setState(() => _highlightsOnly = v),
                       ),
-                      const SizedBox(width: 8),
-                      ChoiceChip(
-                        label: const Text('All games'),
-                        selected: _gameFilter == null,
-                        onSelected: (_) => setState(() => _gameFilter = null),
-                      ),
-                      for (final g in games) ...[
+                      if (games.length > 1) ...[
+                        const SizedBox(width: 8),
+                        ChoiceChip(
+                          label: const Text('All games'),
+                          selected: _gameFilter == null,
+                          onSelected: (_) => setState(() => _gameFilter = null),
+                        ),
+                      ],
+                      if (games.length > 1)
+                        for (final g in games) ...[
                         const SizedBox(width: 8),
                         ChoiceChip(
                           label: Text(g.title),

@@ -13,11 +13,13 @@ import '../../logic/youtube.dart';
 import '../../models/game.dart';
 import '../../models/game_event.dart';
 import '../../models/player.dart';
+import '../../models/video_link.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/game_widgets.dart';
 import '../players/player_detail_screen.dart';
 import '../video/video_screen.dart';
+import '../video/video_widgets.dart';
 import 'live_game_screen.dart';
 import 'team_builder_screen.dart';
 
@@ -72,6 +74,10 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
         final p = store.player(e.key);
         b.writeln('  ${p?.displayName ?? '?'} ${e.value.pts}p ${e.value.reb}r ${e.value.ast}a');
       }
+    }
+    if (g.videos.isNotEmpty) b.writeln();
+    for (final v in g.videos) {
+      b.writeln('🎥 ${v.title ?? 'Video'}: ${v.url}');
     }
     SharePlus.instance.share(ShareParams(text: b.toString().trim()));
   }
@@ -131,6 +137,79 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
     );
   }
 
+  void _watch(Game g, VideoLink v, {bool runLevel = false}) => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => VideoScreen(
+            dayId: g.gameDayId,
+            videoLinkId: v.id,
+            gameId: runLevel ? null : g.id,
+            startAt: g.startedAt,
+            focusGameId: g.id,
+          ),
+        ),
+      );
+
+  Future<void> _addVideo(AppStore store, Game g) async {
+    final v = await promptVideoLink(
+      context,
+      titleHint: g.videos.isEmpty ? 'Title (optional)' : 'Title (optional), e.g. "Part ${g.videos.length + 1}"',
+    );
+    if (v == null) return;
+    g.videos.add(v);
+    store.saveGame(g);
+  }
+
+  /// This game's YouTube video(s): watch, and for scorekeepers add / rename /
+  /// remove. Falls back to an older run-level video that covers the game.
+  List<Widget> _videoSection(AppStore store, Game g, VideoLink? runVideo) {
+    if (g.videos.isEmpty && runVideo == null && !store.canEdit) return const [];
+    return [
+      SectionHeader(
+        'Video',
+        padding: const EdgeInsets.fromLTRB(4, 20, 0, 8),
+        trailing: store.canEdit && g.videos.isNotEmpty
+            ? TextButton.icon(
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Add part'),
+                onPressed: () => _addVideo(store, g),
+              )
+            : null,
+      ),
+      for (final v in g.videos)
+        VideoCard(
+          video: v,
+          fallbackTitle: g.videos.length > 1 ? 'Part ${g.videos.indexOf(v) + 1}' : g.title,
+          canEdit: store.canEdit,
+          onWatch: () => _watch(g, v),
+          onRename: (t) {
+            v.title = t;
+            store.saveGame(g);
+          },
+          onRemove: () {
+            g.videos.removeWhere((x) => x.id == v.id);
+            store.saveGame(g);
+          },
+        ),
+      if (g.videos.isEmpty && runVideo != null)
+        FilledButton.tonalIcon(
+          icon: const Icon(Icons.smart_display_rounded, color: Color(0xFFFF0033)),
+          label: Text(
+            runVideo.isSynced && g.startedAt != null && runVideo.secondsAt(g.startedAt!) != null
+                ? 'Watch this game (${formatVideoTime(runVideo.secondsAt(g.startedAt!)!)})'
+                : "Watch the run's video",
+          ),
+          onPressed: () => _watch(g, runVideo, runLevel: true),
+        )
+      else if (g.videos.isEmpty)
+        AddVideoPlaceholder(
+          title: "Add this game's video",
+          subtitle: 'Paste the YouTube link once it is uploaded. Sync it and every play becomes tap-to-watch.',
+          onTap: () => _addVideo(store, g),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.watch<AppStore>();
@@ -141,8 +220,10 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
     final day = store.gameDay(g.gameDayId);
     final mvp = store.player(box.mvpId);
     final events = store.eventsFor(g.id);
-    final hasVideo = day?.videos.isNotEmpty == true;
-    final syncedForGame = g.startedAt == null ? null : day?.videoFor(g.startedAt!);
+    // Older runs kept videos on the run instead of the game.
+    final runVideo = g.videos.isNotEmpty || day == null || day.videos.isEmpty
+        ? null
+        : (g.startedAt == null ? null : day.videoFor(g.startedAt!)) ?? day.videos.first;
 
     return Stack(
       children: [
@@ -196,28 +277,7 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                 const SizedBox(height: 12),
                 _MvpCard(player: mvp, line: box.lineFor(mvp.id)!, onTap: () => _openPlayer(mvp)),
               ],
-              if (hasVideo) ...[
-                const SizedBox(height: 12),
-                FilledButton.tonalIcon(
-                  icon: const Icon(Icons.smart_display_rounded, color: Color(0xFFFF0033)),
-                  label: Text(
-                    syncedForGame != null
-                        ? 'Watch this game (${formatVideoTime(syncedForGame.secondsAt(g.startedAt!)!)})'
-                        : 'Watch the video',
-                  ),
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => VideoScreen(
-                        dayId: g.gameDayId,
-                        videoLinkId: (syncedForGame ?? day!.videos.first).id,
-                        startAt: g.startedAt,
-                        focusGameId: g.id,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              ..._videoSection(store, g, runVideo),
               const SectionHeader('Box score', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
               for (var t = 0; t < 2; t++) ...[
                 BoxScoreTable(box: box, team: t, store: store, onPlayerTap: _openPlayer),
