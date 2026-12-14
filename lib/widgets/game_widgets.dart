@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/app_store.dart';
 import '../logic/stats.dart';
@@ -320,5 +321,111 @@ class BoxScoreTable extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Asks for a game number, e.g. to match the "Game 3" in the video's title.
+/// For an existing game ([gameId] set) a number that's already taken swaps
+/// with that game; a new game can't take one.
+Future<int?> askGameNumber(
+  BuildContext context, {
+  required AppStore store,
+  required String dayId,
+  required int current,
+  String? gameId,
+}) =>
+    showDialog<int>(
+      context: context,
+      builder: (_) => _GameNumberDialog(store: store, dayId: dayId, current: current, gameId: gameId),
+    );
+
+class _GameNumberDialog extends StatefulWidget {
+  const _GameNumberDialog({required this.store, required this.dayId, required this.current, this.gameId});
+  final AppStore store;
+  final String dayId;
+  final int current;
+  final String? gameId;
+
+  @override
+  State<_GameNumberDialog> createState() => _GameNumberDialogState();
+}
+
+class _GameNumberDialogState extends State<_GameNumberDialog> {
+  late final _c = TextEditingController(text: '${widget.current}');
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = _c.text.trim();
+    final parsed = int.tryParse(text);
+    final n = parsed != null && parsed >= 1 && parsed <= 99 ? parsed : null;
+    final taken = n == null || n == widget.current
+        ? null
+        : widget.store.gameNumbered(widget.dayId, n, exceptId: widget.gameId);
+    final isNew = widget.gameId == null;
+    String? error;
+    String? help;
+    if (text.isNotEmpty && n == null) {
+      error = 'Pick a number from 1 to 99';
+    } else if (taken != null) {
+      if (isNew) {
+        error = 'Game $n is already on this run';
+      } else {
+        help = 'Game $n is already on this run. The two games will swap numbers.';
+      }
+    }
+    final ok = n != null && !(isNew && taken != null);
+    void save() {
+      if (ok) Navigator.pop(context, n);
+    }
+
+    return AlertDialog(
+      title: const Text('Game number'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            "Use the same number as the game's video.",
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _c,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)],
+            decoration: InputDecoration(
+              prefixText: 'Game ',
+              errorText: error,
+              errorMaxLines: 2,
+              helperText: help,
+              helperMaxLines: 3,
+            ),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => save(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: ok ? save : null, child: const Text('Save')),
+      ],
+    );
+  }
+}
+
+/// Changes [g]'s number from its menu and says what happened.
+Future<void> changeGameNumber(BuildContext context, AppStore store, Game g) async {
+  final n = await askGameNumber(context, store: store, dayId: g.gameDayId, current: g.number, gameId: g.id);
+  if (n == null || n == g.number) return;
+  final other = store.renumberGame(g, n);
+  if (context.mounted) {
+    toast(context, other == null ? 'Now Game $n' : 'Now Game $n · the old Game $n is now Game ${other.number}');
   }
 }

@@ -287,13 +287,23 @@ class AppStore extends ChangeNotifier {
     return live.firstOrNull;
   }
 
-  Game createGame({required String gameDayId, required List<TeamSide> teams, required GameRules rules}) {
-    final existing = gamesFor(gameDayId);
-    final number = existing.isEmpty ? 1 : existing.map((g) => g.number).reduce((a, b) => a > b ? a : b) + 1;
+  /// The number a new game on this run gets unless the scorekeeper picks one.
+  int nextGameNumber(String dayId) => gamesFor(dayId).fold<int>(0, (m, g) => g.number > m ? g.number : m) + 1;
+
+  /// The game on this run that already uses [number], other than [exceptId].
+  Game? gameNumbered(String dayId, int number, {String? exceptId}) =>
+      gamesFor(dayId).where((g) => g.number == number && g.id != exceptId).firstOrNull;
+
+  Game createGame({
+    required String gameDayId,
+    required List<TeamSide> teams,
+    required GameRules rules,
+    int? number,
+  }) {
     final game = Game(
       id: newId(),
       gameDayId: gameDayId,
-      number: number,
+      number: number ?? nextGameNumber(gameDayId),
       teams: teams,
       rules: rules,
       startedAt: DateTime.now(),
@@ -301,6 +311,23 @@ class AppStore extends ChangeNotifier {
     );
     saveGame(game);
     return game;
+  }
+
+  /// Gives [g] a new number, e.g. to match the game's video. If another game
+  /// on the same run already has that number, the two swap.
+  /// Returns the game it swapped with, if any.
+  Game? renumberGame(Game g, int number) {
+    if (g.number == number) return null;
+    final other = gameNumbered(g.gameDayId, number, exceptId: g.id);
+    batch(() {
+      if (other != null) {
+        other.number = g.number;
+        saveGame(other);
+      }
+      g.number = number;
+      saveGame(g);
+    });
+    return other;
   }
 
   void saveGame(Game g) {

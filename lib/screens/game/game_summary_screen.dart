@@ -247,6 +247,8 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                       );
                     } else if (v == 'mvp') {
                       _pickMvp(store, g);
+                    } else if (v == 'number') {
+                      await changeGameNumber(context, store, g);
                     } else if (v == 'delete') {
                       final ok = await confirm(
                         context,
@@ -264,6 +266,7 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                   itemBuilder: (_) => [
                     PopupMenuItem(value: 'reopen', child: Text(g.isLive ? 'Back to scoring' : 'Reopen & fix stats')),
                     const PopupMenuItem(value: 'mvp', child: Text('Choose MVP')),
+                    const PopupMenuItem(value: 'number', child: Text('Change game number')),
                     const PopupMenuItem(value: 'delete', child: Text('Delete game')),
                   ],
                 ),

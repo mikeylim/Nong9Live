@@ -9,6 +9,7 @@ import '../../models/game.dart';
 import '../../models/player.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/game_widgets.dart';
 import 'live_game_screen.dart';
 
 /// Pick teams + rules for the next game, then tip off.
@@ -33,6 +34,9 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
   bool _showEveryone = false;
   Game? _previous;
 
+  /// A number the scorekeeper picked, e.g. to match the video; else the next one.
+  int? _number;
+
   AppStore get _store => context.read<AppStore>();
 
   @override
@@ -41,7 +45,8 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
     final store = _store;
     final day = store.gameDay(widget.dayId)!;
     final games = store.gamesFor(widget.dayId);
-    _previous = games.lastOrNull;
+    // The game played last, which isn't always the highest number.
+    _previous = games.isEmpty ? null : games.reduce((a, b) => b.createdAt.isAfter(a.createdAt) ? b : a);
     if (widget.initialTeams != null) {
       _teams = widget.initialTeams!.map((t) => t.copy()).toList();
     } else if (_previous != null) {
@@ -194,12 +199,24 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
     if (name != null && name.trim().isNotEmpty) setState(() => _teams[i].name = name.trim());
   }
 
+  /// The picked number, unless another game took it since.
+  int get _gameNumber {
+    final n = _number;
+    return n != null && _store.gameNumbered(widget.dayId, n) == null ? n : _store.nextGameNumber(widget.dayId);
+  }
+
+  Future<void> _pickNumber() async {
+    final n = await askGameNumber(context, store: _store, dayId: widget.dayId, current: _gameNumber);
+    if (n != null && mounted) setState(() => _number = n);
+  }
+
   void _start() {
     final store = _store;
     final game = store.createGame(
       gameDayId: widget.dayId,
       teams: _teams.map((t) => t.copy()).toList(),
       rules: _rules.copy(),
+      number: _gameNumber,
     );
     Navigator.pushReplacement(
       context,
@@ -213,11 +230,30 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
     final pool = _pool;
     final played = _gamesToday;
     final cs = Theme.of(context).colorScheme;
-    final nextNumber = (_store.gamesFor(widget.dayId).map((g) => g.number).fold<int>(0, max)) + 1;
+    final number = _gameNumber;
     final bench = pool.where((p) => _teamOf(p.id) == null).toList();
 
     return Scaffold(
-      appBar: AppBar(title: Text('Game $nextNumber · Teams')),
+      appBar: AppBar(
+        title: Tooltip(
+          message: 'Change game number',
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: _pickNumber,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: Text('Game $number · Teams', overflow: TextOverflow.ellipsis)),
+                  const SizedBox(width: 6),
+                  Icon(Icons.edit_rounded, size: 18, color: cs.onSurfaceVariant),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
         children: [

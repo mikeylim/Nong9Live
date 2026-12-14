@@ -17,6 +17,7 @@ import '../../services/announcer.dart';
 import '../../services/sound_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/game_widgets.dart';
 import 'game_summary_screen.dart';
 
 /// What the scorer tapped in the action pad.
@@ -374,6 +375,8 @@ class _LiveGameScreenState extends State<_LiveGameView> {
           isScrollControlled: true,
           builder: (_) => _RosterSheet(gameId: g.id),
         );
+      case 'number':
+        await changeGameNumber(context, _store, g);
       case 'clock':
         g.clockStartedAt = null;
         g.clockRemainingMs = (g.rules.minutes ?? 0) * 60000;
@@ -456,6 +459,7 @@ class _LiveGameScreenState extends State<_LiveGameView> {
               CheckedPopupMenuItem(value: 'rebound', checked: s.askRebound, child: const Text('Ask for rebounds')),
               const PopupMenuDivider(),
               const PopupMenuItem(value: 'roster', child: Text('Edit teams / subs')),
+              const PopupMenuItem(value: 'number', child: Text('Change game number')),
               if (g.hasClock) const PopupMenuItem(value: 'clock', child: Text('Reset clock')),
               const PopupMenuItem(value: 'delete', child: Text('Delete game')),
             ],
