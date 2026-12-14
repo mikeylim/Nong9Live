@@ -149,6 +149,10 @@ class Game {
   List<VideoLink> videos;
 
   bool get isLive => status == GameStatus.live;
+
+  /// Reopened after the game to fix stats: it keeps its length ([endedAt]),
+  /// and new plays go at the end with no video time.
+  bool get isFixing => isLive && endedAt != null;
   bool get isFinished => status == GameStatus.finished;
   bool get hasClock => rules.minutes != null;
   bool get clockRunning => clockStartedAt != null;

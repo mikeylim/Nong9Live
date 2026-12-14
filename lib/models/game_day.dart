@@ -26,15 +26,7 @@ class GameDay {
 
   /// The synced video that best covers [moment]: the latest one whose
   /// recording started at or before it.
-  VideoLink? videoFor(DateTime moment) {
-    VideoLink? best;
-    for (final v in videos) {
-      final s = v.secondsAt(moment);
-      if (s == null) continue;
-      if (best == null || v.anchorMs! > best.anchorMs!) best = v;
-    }
-    return best;
-  }
+  VideoLink? videoFor(DateTime moment) => videoCovering(videos, moment);
 
   Map<String, dynamic> toJson() => {
         'id': id,

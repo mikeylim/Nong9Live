@@ -394,7 +394,7 @@ class GameDayScreen extends StatelessWidget {
       final w = box.winner;
       b.writeln(
         '${g.title}: ${g.teams[0].name} ${box.scores[0]} – ${box.scores[1]} ${g.teams[1].name}'
-        '${w == null ? '' : '  (${g.teams[w].name} win)'}${g.isLive ? ' [live]' : ''}',
+        '${w == null ? '' : '  (${g.teams[w].name} win)'}${g.isLive && !g.isFixing ? ' [live]' : ''}',
       );
     }
     final mvp = store.player(stats.dayMvp(day.id));

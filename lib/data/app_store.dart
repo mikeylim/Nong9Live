@@ -280,9 +280,10 @@ class AppStore extends ChangeNotifier {
 
   List<Game> get allGames => _games.values.toList();
 
-  /// The most recently started game that is still in progress.
+  /// The most recently started game that is still in progress (not one
+  /// that's only reopened to fix stats).
   Game? get liveGame {
-    final live = _games.values.where((g) => g.isLive).toList()
+    final live = _games.values.where((g) => g.isLive && !g.isFixing).toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return live.firstOrNull;
   }
@@ -343,14 +344,31 @@ class AppStore extends ChangeNotifier {
       g.clockStartedAt = null;
     }
     g.status = GameStatus.finished;
-    g.endedAt = DateTime.now();
+    g.endedAt ??= DateTime.now(); // a stats fix keeps the game's length
     saveGame(g);
   }
 
-  void reopenGame(Game g) {
+  /// Reopening this soon after the end means play goes on (an early "End
+  /// game"); later it's a stats fix.
+  static const resumeWindow = Duration(minutes: 5);
+
+  /// Reopens a finished game. Within [resumeWindow] of the end the game
+  /// carries on as if it never ended. After that it's a stats fix
+  /// ([Game.isFixing]): the game keeps its length, so its clock doesn't run
+  /// and the time spent fixing never counts.
+  void reopenGame(Game g, {DateTime? now}) {
+    final t = now ?? DateTime.now();
     g.status = GameStatus.live;
-    g.endedAt = null;
+    if (g.endedAt != null && t.difference(g.endedAt!) < resumeWindow) g.endedAt = null;
     saveGame(g);
+  }
+
+  /// The time stamped on a new play. While fixing stats it's right after the
+  /// last play, never "now", so a fix can't stretch the game.
+  DateTime playTime(Game g, {DateTime? now}) {
+    if (!g.isFixing) return now ?? DateTime.now();
+    final last = eventsFor(g.id).lastOrNull?.at ?? g.startedAt ?? g.endedAt!;
+    return last.add(const Duration(milliseconds: 1));
   }
 
   void _deleteGameData(String gameId) {
@@ -390,6 +408,23 @@ class AppStore extends ChangeNotifier {
       list.remove(x);
       unawaited(_eventsBox.delete(x.id));
     }
+    _changed();
+    _emit(ChangeKind.game, e.gameId);
+  }
+
+  /// Moves a play (and its linked assist/rebound) to [at], e.g. its moment in
+  /// the video, which also gives it a trusted time.
+  void retimeEvent(GameEvent e, DateTime at) {
+    final list = _events[e.gameId];
+    if (list == null) return;
+    final shift = at.difference(e.at);
+    for (var i = 0; i < list.length; i++) {
+      final x = list[i];
+      if (x.id != e.id && x.linkedId != e.id) continue;
+      list[i] = x.copyWith(at: x.at.add(shift), untimed: false);
+      _put(_eventsBox, x.id, list[i].toJson());
+    }
+    list.sort((a, b) => a.at.compareTo(b.at));
     _changed();
     _emit(ChangeKind.game, e.gameId);
   }

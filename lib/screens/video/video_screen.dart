@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -41,6 +43,7 @@ class VideoScreen extends StatefulWidget {
 
 class _VideoScreenState extends State<VideoScreen> {
   late final YoutubePlayerController _yt;
+  StreamSubscription<YoutubePlayerValue>? _player;
   String? _gameFilter;
   String? _playerFilter;
   bool _highlightsOnly = true;
@@ -62,12 +65,23 @@ class _VideoScreenState extends State<VideoScreen> {
       startSeconds: s == null ? null : (s - _leadIn).clamp(0, 1 << 30).toDouble(),
       params: const YoutubePlayerParams(showFullscreenButton: true, strictRelatedVideos: true),
     );
+    _player = _yt.listen(_onPlayer);
   }
 
   @override
   void dispose() {
+    _player?.cancel();
     _yt.close();
     super.dispose();
+  }
+
+  /// Learns the video's length once it plays, so no play points past its end.
+  void _onPlayer(YoutubePlayerValue value) {
+    final length = value.metaData.duration.inSeconds;
+    final v = _video;
+    if (length <= 0 || v == null || v.durationSec == length || !mounted) return;
+    v.durationSec = length;
+    _store.canEdit ? _saveVideo() : setState(() {});
   }
 
   GameDay? get _day => _store.gameDay(widget.dayId);
@@ -98,6 +112,61 @@ class _VideoScreenState extends State<VideoScreen> {
     v.anchorMs = moment.millisecondsSinceEpoch - (videoSeconds * 1000).round();
     _saveVideo();
     toast(context, 'Synced! Tap any play to jump to it.');
+  }
+
+  String _noSpot(VideoLink video) {
+    if (!video.isSynced) return 'Sync the video first to jump to plays.';
+    if (_store.canEdit) return 'Not in the video yet. Pause where it happens, then press and hold this play.';
+    return "This play isn't in the video.";
+  }
+
+  /// Press and hold a play: put just it, or the whole video, at the paused moment.
+  Future<void> _placePlay(Game g, GameEvent e, String text) async {
+    await _yt.pauseVideo();
+    final t = await _yt.currentTime;
+    if (!mounted) return;
+    final video = _video!;
+    if (!video.isSynced && e.untimed) {
+      toast(context, 'Sync the video first (tip-off or another play), then set this one.');
+      return;
+    }
+    final at = formatVideoTime(t.floor());
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(text, style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text('The video is paused at $at.'),
+            ),
+            if (video.isSynced)
+              ListTile(
+                leading: const Icon(Icons.push_pin_rounded),
+                title: Text('This play happens at $at'),
+                subtitle: const Text('Moves just this play.'),
+                onTap: () => Navigator.pop(ctx, 'play'),
+              ),
+            if (!e.untimed)
+              ListTile(
+                leading: const Icon(Icons.sync_rounded),
+                title: Text(video.isSynced ? 'Re-sync the whole video here' : 'Sync the video here'),
+                subtitle: const Text('Moves every play by the same amount.'),
+                onTap: () => Navigator.pop(ctx, 'all'),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (choice == 'play') {
+      _store.retimeEvent(e, video.momentAt(t));
+      toast(context, 'Moved to $at');
+    } else if (choice == 'all') {
+      _setAnchor(e.at, t);
+    }
   }
 
   /// "What is happening right now in the video?" → anchor.
@@ -254,7 +323,10 @@ class _VideoScreenState extends State<VideoScreen> {
         child: ListTile(
           leading: const Icon(Icons.link_rounded, color: AppColors.win),
           title: const Text('Synced with the scoresheet', style: TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text('Video starts at ${formatTime(zero)}. Tap a play to jump there.'),
+          subtitle: Text(
+            'Video starts at ${formatTime(zero)}. Tap a play to jump there.'
+            '${_store.canEdit ? ' Press and hold one that\'s off to fix it.' : ''}',
+          ),
           trailing: _store.canEdit ? TextButton(onPressed: _sync, child: const Text('Re-sync')) : null,
         ),
       );
@@ -328,7 +400,8 @@ class _VideoScreenState extends State<VideoScreen> {
       final highlight = e.points > 0 || e.airball || e.type == EventType.block || e.type == EventType.steal;
       if (_highlightsOnly && !highlight) continue;
       final assist = events.where((x) => x.linkedId == e.id && x.type == EventType.assist).firstOrNull;
-      final sec = video.secondsAt(e.at);
+      final sec = video.secondsFor(e);
+      final text = playText(e, g, store.player(e.playerId), assist: store.player(assist?.playerId));
       shown++;
       out.add(
         Card(
@@ -343,11 +416,11 @@ class _VideoScreenState extends State<VideoScreen> {
                 borderRadius: BorderRadius.circular(3),
               ),
             ),
-            title: Text(
-              playText(e, g, store.player(e.playerId), assist: store.player(assist?.playerId)),
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+            title: Text(text, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+            subtitle: Text(
+              '${running[i][0]}-${running[i][1]} · '
+              '${sec == null && video.isSynced ? 'not in the video' : formatTime(e.at)}',
             ),
-            subtitle: Text('${running[i][0]}-${running[i][1]} · ${formatTime(e.at)}'),
             trailing: sec == null
                 ? null
                 : Row(
@@ -361,20 +434,8 @@ class _VideoScreenState extends State<VideoScreen> {
                       const Icon(Icons.play_circle_fill_rounded, color: AppColors.orange),
                     ],
                   ),
-            onTap: sec != null ? () => _seek(sec) : () => toast(context, 'Sync the video first to jump to plays.'),
-            onLongPress: !_store.canEdit
-                ? null
-                : () async {
-                    final ok = await confirm(
-                      context,
-                      title: 'Sync to this play?',
-                      message: 'Use this if the video is paused exactly at this play.',
-                      confirmLabel: 'Sync here',
-                    );
-                    if (!ok) return;
-                    final t = await _yt.currentTime;
-                    _setAnchor(e.at, t);
-                  },
+            onTap: sec != null ? () => _seek(sec) : () => toast(context, _noSpot(video)),
+            onLongPress: _store.canEdit ? () => _placePlay(g, e, text) : null,
           ),
         ),
       );
@@ -422,7 +483,7 @@ class _SyncSheet extends StatelessWidget {
                   onTap: () => Navigator.pop(context, g.startedAt),
                 ),
               ),
-              for (final e in store.eventsFor(g.id).where((e) => e.points > 0).take(6))
+              for (final e in store.eventsFor(g.id).where((e) => e.points > 0 && !e.untimed).take(6))
                 ListTile(
                   dense: true,
                   contentPadding: const EdgeInsets.only(left: 32, right: 8),

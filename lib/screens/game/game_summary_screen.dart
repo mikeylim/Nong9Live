@@ -264,7 +264,16 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                     }
                   },
                   itemBuilder: (_) => [
-                    PopupMenuItem(value: 'reopen', child: Text(g.isLive ? 'Back to scoring' : 'Reopen & fix stats')),
+                    PopupMenuItem(
+                      value: 'reopen',
+                      child: Text(
+                        g.isFixing
+                            ? 'Back to fixing stats'
+                            : g.isLive
+                                ? 'Back to scoring'
+                                : 'Reopen & fix stats',
+                      ),
+                    ),
                     const PopupMenuItem(value: 'mvp', child: Text('Choose MVP')),
                     const PopupMenuItem(value: 'number', child: Text('Change game number')),
                     const PopupMenuItem(value: 'delete', child: Text('Delete game')),
@@ -452,7 +461,7 @@ class _FinalBoard extends StatelessWidget {
               Column(
                 children: [
                   const SizedBox(height: 40),
-                  if (g.isLive) const LivePill() else const Pill('FINAL', color: Colors.white70),
+                  if (g.isLive && !g.isFixing) const LivePill() else const Pill('FINAL', color: Colors.white70),
                 ],
               ),
               side(1),
@@ -548,8 +557,10 @@ class _PlayList extends StatelessWidget {
       if (e.linkedId != null && e.type == EventType.assist) continue; // shown with the shot
       if (!all && !isHighlight) continue;
       final assist = events.where((x) => x.linkedId == e.id && x.type == EventType.assist).firstOrNull;
-      final video = day?.videoFor(e.at);
-      final sec = video?.secondsAt(e.at);
+      // The game's own video first; older runs kept videos on the run.
+      final own = e.untimed ? null : videoCovering(game.videos, e.at);
+      final video = own ?? (e.untimed ? null : day?.videoFor(e.at));
+      final sec = video?.secondsFor(e);
       rows.add(
         InkWell(
           onTap: video == null
@@ -557,8 +568,13 @@ class _PlayList extends StatelessWidget {
               : () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) =>
-                        VideoScreen(dayId: game.gameDayId, videoLinkId: video.id, startAt: e.at, focusGameId: game.id),
+                    builder: (_) => VideoScreen(
+                      dayId: game.gameDayId,
+                      videoLinkId: video.id,
+                      gameId: own == null ? null : game.id,
+                      startAt: e.at,
+                      focusGameId: game.id,
+                    ),
                   ),
                 ),
           child: Padding(

@@ -36,6 +36,7 @@ class GameEvent {
     this.airball = false,
     this.linkedId,
     this.clockMs,
+    this.untimed = false,
   });
 
   final String id;
@@ -60,6 +61,26 @@ class GameEvent {
   /// Game clock remaining (ms) when the event happened, if a clock was used.
   final int? clockMs;
 
+  /// Added in a stats fix after the game, so [at] is only "after the last
+  /// play", not when it happened: it has no spot in the video until a
+  /// scorekeeper sets one.
+  final bool untimed;
+
+  /// The same play at another moment, e.g. moved to its spot in the video.
+  GameEvent copyWith({DateTime? at, bool? untimed}) => GameEvent(
+        id: id,
+        gameId: gameId,
+        team: team,
+        type: type,
+        at: at ?? this.at,
+        playerId: playerId,
+        points: points,
+        airball: airball,
+        linkedId: linkedId,
+        clockMs: clockMs,
+        untimed: untimed ?? this.untimed,
+      );
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'gameId': gameId,
@@ -71,6 +92,7 @@ class GameEvent {
         if (linkedId != null) 'linkedId': linkedId,
         'at': at.toIso8601String(),
         if (clockMs != null) 'clockMs': clockMs,
+        if (untimed) 'untimed': true,
       };
 
   factory GameEvent.fromJson(Map<String, dynamic> j) => GameEvent(
@@ -84,5 +106,6 @@ class GameEvent {
         linkedId: j['linkedId'] as String?,
         at: DateTime.parse(j['at'] as String),
         clockMs: (j['clockMs'] as num?)?.toInt(),
+        untimed: j['untimed'] as bool? ?? false,
       );
 }

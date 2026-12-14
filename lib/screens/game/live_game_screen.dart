@@ -150,6 +150,7 @@ class _LiveGameScreenState extends State<_LiveGameView> {
   GameEvent _record(int team, Player? p, EventType type, {bool airball = false, String? linkedId}) {
     final g = _game!;
     final now = DateTime.now();
+    final fixing = g.isFixing;
     final e = GameEvent(
       id: newId(),
       gameId: g.id,
@@ -159,8 +160,9 @@ class _LiveGameScreenState extends State<_LiveGameView> {
       points: g.rules.pointsFor(type),
       airball: airball,
       linkedId: linkedId,
-      at: now,
-      clockMs: g.hasClock ? g.clockRemainingAt(now) : null,
+      at: _store.playTime(g, now: now),
+      clockMs: g.hasClock && !fixing ? g.clockRemainingAt(now) : null,
+      untimed: fixing,
     );
     _store.addEvent(e);
     if (e.points > 0) {
@@ -306,10 +308,11 @@ class _LiveGameScreenState extends State<_LiveGameView> {
     if (g == null || _ending || !mounted) return;
     _ending = true;
     final scores = teamScores(_store.eventsFor(g.id));
+    final fixing = g.isFixing;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(reason ?? 'End the game?'),
+        title: Text(reason ?? (fixing ? 'Done fixing?' : 'End the game?')),
         content: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -326,11 +329,11 @@ class _LiveGameScreenState extends State<_LiveGameView> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep playing')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(fixing ? 'Keep fixing' : 'Keep playing')),
           FilledButton.icon(
             onPressed: () => Navigator.pop(ctx, true),
-            icon: const Icon(Icons.flag_rounded),
-            label: const Text('End game'),
+            icon: Icon(fixing ? Icons.check_rounded : Icons.flag_rounded),
+            label: Text(fixing ? 'Save' : 'End game'),
           ),
         ],
       ),
@@ -339,17 +342,21 @@ class _LiveGameScreenState extends State<_LiveGameView> {
     if (ok != true || !mounted) return;
     _store.finishGame(g);
     final settings = _store.settings;
-    if (settings.sfx) {
+    if (fixing) {
+      // no buzzer or announcer for a stats fix
+    } else if (settings.sfx) {
       _sound.play(Sfx.buzzer);
       Future.delayed(const Duration(milliseconds: 900), () => _sound.play(Sfx.crowd));
     }
-    if (settings.announcer) {
+    if (settings.announcer && !fixing) {
       Future.delayed(const Duration(milliseconds: 1500), () => _sound.announce(_announcer.gameOver(g, scores)));
     }
     if (!mounted) return;
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => GameSummaryScreen(gameId: g.id, celebrate: true)),
+      MaterialPageRoute(
+        builder: (_) => GameSummaryScreen(gameId: g.id, celebrate: !fixing),
+      ),
     );
   }
 
@@ -434,9 +441,14 @@ class _LiveGameScreenState extends State<_LiveGameView> {
           children: [
             Row(
               children: [
-                Text(g.title.toUpperCase()),
+                Flexible(child: Text(g.title.toUpperCase(), overflow: TextOverflow.ellipsis)),
                 const SizedBox(width: 10),
-                if (g.isLive) const LivePill() else const Pill('FINAL', color: Colors.white54),
+                if (g.isFixing)
+                  const Pill('FIXING', color: AppColors.orange)
+                else if (g.isLive)
+                  const LivePill()
+                else
+                  const Pill('FINAL', color: Colors.white54),
               ],
             ),
             Text(
