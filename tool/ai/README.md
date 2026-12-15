@@ -30,13 +30,26 @@ python3 -m venv tool/ai/.venv && tool/ai/.venv/bin/pip install -r tool/ai/requir
    `tool/ai/.venv/bin/python tool/ai/photo_roster.py <video> --photos tool/ai/photos/<date> --crew tool/ai/out/crew_<date>.json --game <n>`
 4. **Play-by-play:** `python3 tool/ai/playbyplay.py <video>` (`--dry-run` shows what's sent).
 5. **Close-up re-check** of each basket: `python3 tool/ai/verify.py <video> tool/ai/out/<plays>.json`
-   (`--only mm:ss` for one basket).
+   (`--only mm:ss` for one basket). It asks whether each shot really went in (a miss logged as a make
+   becomes a miss again) and compares the players' score calls with the baskets: a gap is flagged as
+   `CHECK: between 02:42 and 05:24 ... 3 point(s) more` (usually a basket cut from the video).
 6. **Grade** against a confirmed answer key (`tool/ai/out/truth_<video id>.json`):
    `cd tool/ai/out && python3 ../grade.py truth_<id>.json names_<id>.json <plays>.json ...`
 
 Without photos, `roster.py <video>` has Gemini describe the players from the video itself.
 
-## Results so far (Dec 8 game 1, 5 minutes, 8 baskets)
+Filming tip: the people filming sometimes stop recording or look away, so a basket can be missing
+from the video. Calling the score out loud after every basket is what lets the AI notice.
+
+## Results so far
+
+Dec 8 Game 2 (10 minutes, 5 baskets, one of them cut from the video), Gemini 4 Hydrogen:
+| Pass | Baskets found | Right scorer | Right 2/3 | Assists | Mistakes |
+|---|---|---|---|---|---|
+| Play-by-play | 4/5 (the 5th was cut) | 4/4 seen | 4/4 | 4/4 | turned a miss into a make to fit the "5-2" call |
+| + re-check ("did it go in?") and score-call check | 4/5 | 4/4 seen | 4/4 | 4/4 | none; flagged the 3 missing points between 2:42 and 5:24 |
+
+Dec 8 Game 8 (was "game 1"; 5 minutes, 8 baskets):
 | Model | Baskets found | Right scorer | Right 2/3 | Score |
 |---|---|---|---|---|
 | Gemini 4 Hydrogen | 8/8 | 5/8 | 8/8 | 13–6 (exact) |

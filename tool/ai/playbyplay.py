@@ -68,6 +68,12 @@ Log EVERY play in order, from tip-off to the final basket. Event types:
 Rules for you:
 - Every missed shot that isn't the last play should be followed by a rebound (or a turnover/out of bounds).
 - If the camera misses a play, infer it from what happens next and from score calls, and mark confidence "low".
+- The players film this themselves and sometimes stop recording or point the camera away, so the video can
+  SKIP a basket entirely (a cut: players suddenly in different spots, or the ball back at half court). Never
+  turn a shot you saw miss into a make to fit a score call. Instead, when a score call is higher than the
+  baskets you saw, log the missing basket where the cut or the camera gap is, with "off_camera": true,
+  the team the call says scored, the type from the points it added, and player "unknown" (or your best
+  guess with confidence "low").
 - If you can't tell who did it, use player "unknown" but still give the team.
 - Airball: set "airball": true on the miss.
 
@@ -75,8 +81,8 @@ Return JSON:
 {{
   "events": [
     {{"t": "mm:ss", "team": "{roster['teams'][0]['shirt']} or {roster['teams'][1]['shirt']}", "player": "ID or unknown",
-      "type": "one of {', '.join(TYPES)}", "airball": false, "confidence": "high / medium / low",
-      "what": "very short description"}}
+      "type": "one of {', '.join(TYPES)}", "airball": false, "off_camera": false,
+      "confidence": "high / medium / low", "what": "very short description"}}
   ],
   "score_calls_heard": [{{"t": "mm:ss", "call": "what was said"}}],
   "final_score": {{"{roster['teams'][0]['shirt']}": 0, "{roster['teams'][1]['shirt']}": 0}},

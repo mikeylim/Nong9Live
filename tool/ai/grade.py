@@ -17,13 +17,18 @@ def secs(t):
     return int(m) * 60 + float(s)
 
 
+def team_key(label):
+    """'white / light grey' -> 'white': Gemini words shirt colours its own way."""
+    return label.replace('/', ' ').split()[0].lower() if label else ''
+
+
 def gemini_baskets(events, names):
     out = []
     for i, e in enumerate(events):
         if e['type'] in POINTS:
             nxt = events[i + 1] if i + 1 < len(events) else None
             assist = names.get(nxt['player'], 'unknown') if nxt and nxt['type'] == 'assist' else 'none'
-            out.append({'t': secs(e['t']), 'team': e['team'], 'scorer': names.get(e['player'], 'unknown'),
+            out.append({'t': secs(e['t']), 'team': team_key(e['team']), 'scorer': names.get(e['player'], 'unknown'),
                         'points': POINTS[e['type']], 'assist': assist})
     return out
 
@@ -39,9 +44,11 @@ def grade(truth, names, plays_path, window=5, verbose=True):
     lines = []
     for b in truth['baskets']:
         t = secs(b['t'])
-        cands = [(abs(x['t'] - t), i) for i, x in enumerate(g) if i not in used and x['team'] == b['team'] and abs(x['t'] - t) <= window]
+        cut = '  (cut from the video)' if b.get('off_camera') else ''
+        cands = [(abs(x['t'] - t), i) for i, x in enumerate(g)
+                 if i not in used and x['team'] == team_key(b['team']) and abs(x['t'] - t) <= window]
         if not cands:
-            lines.append(f"  {b['t']} {b['scorer']:12} {b['points']}pt  MISSED")
+            lines.append(f"  {b['t']} {b['scorer']:12} {b['points']}pt  MISSED{cut}")
             continue
         i = min(cands)[1]
         used.add(i)
@@ -57,7 +64,7 @@ def grade(truth, names, plays_path, window=5, verbose=True):
             ast += ok_a
             a_txt = f"  assist {'ok' if ok_a else 'WRONG: ' + x['assist']}"
         lines.append(f"  {b['t']} {b['scorer']:12} {b['points']}pt  scorer {'ok' if ok_s else 'WRONG: ' + x['scorer']}"
-                     f"  {'' if ok_p else 'points WRONG: ' + str(x['points'])}{a_txt}")
+                     f"  {'' if ok_p else 'points WRONG: ' + str(x['points'])}{a_txt}{cut}")
     extra = [x for i, x in enumerate(g) if i not in used]
     score = {}
     for x in g:
