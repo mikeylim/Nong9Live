@@ -10,6 +10,7 @@ import '../../models/player.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../game/game_summary_screen.dart';
+import '../teams/team_screen.dart';
 import 'player_edit_screen.dart';
 
 class PlayerDetailScreen extends StatefulWidget {
@@ -98,6 +99,21 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
             sliver: SliverList.list(
               children: [
+                if (store.teamOf(p.id) case final team?) ...[
+                  Card(
+                    child: ListTile(
+                      leading: TeamSwatch(color: team.color, size: 22),
+                      title: Text(team.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+                      subtitle: Text('Team · ${stats.teamRecord(team).label}'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => TeamScreen(teamId: team.id)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 SegmentedButton<StatsRange>(
                   segments: [for (final r in StatsRange.values) ButtonSegment(value: r, label: Text(r.label))],
                   selected: {_range},

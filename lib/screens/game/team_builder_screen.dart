@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/app_store.dart';
+import '../../logic/stats.dart';
 import '../../logic/team_balancer.dart';
 import '../../models/game.dart';
 import '../../models/player.dart';
+import '../../models/team.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/game_widgets.dart';
@@ -47,8 +49,13 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
     final games = store.gamesFor(widget.dayId);
     // The game played last, which isn't always the highest number.
     _previous = games.isEmpty ? null : games.reduce((a, b) => b.createdAt.isAfter(a.createdAt) ? b : a);
+    // With set teams, start on who's up next (winner stays, the team that
+    // has waited longest comes on).
+    final matchup = widget.initialTeams == null ? context.read<StatsEngine>().nextMatchup(widget.dayId) : null;
     if (widget.initialTeams != null) {
       _teams = widget.initialTeams!.map((t) => t.copy()).toList();
+    } else if (matchup != null) {
+      _teams = [for (final t in matchup) t.toSide(present: _here)];
     } else if (_previous != null) {
       _teams = _previous!.teams.map((t) => TeamSide(name: t.name, colorValue: t.colorValue)).toList();
     } else {
@@ -58,9 +65,71 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
       ];
     }
     _rules = (_previous?.rules ?? store.settings.defaultRules).copy();
+    final setSize = _teams.map((t) => t.playerIds.length).fold<int>(0, max);
     final prevSize = _previous?.teams.map((t) => t.playerIds.length).fold<int>(0, max) ?? 0;
-    _size = prevSize > 0 ? prevSize : (day.attendeeIds.length ~/ 2).clamp(1, 5);
+    _size = matchup != null && setSize > 0
+        ? setSize
+        : prevSize > 0
+        ? prevSize
+        : (day.attendeeIds.length ~/ 2).clamp(1, 5);
     _locked[0] = widget.lockFirstTeam;
+  }
+
+  /// Who's checked in for this run.
+  Set<String> get _here => _store.gameDay(widget.dayId)!.attendeeIds.toSet();
+
+  /// Puts set team [t] on a side (or takes it off if it's already on one).
+  void _pickSetTeam(Team t) {
+    final at = _teams.indexWhere((s) => s.teamId == t.id);
+    if (at >= 0) {
+      if (_locked[at]) return;
+      setState(() => _teams[at] = TeamSide(name: t.name, colorValue: t.colorValue));
+      return;
+    }
+    final open = [
+      for (var i = 0; i < 2; i++)
+        if (!_locked[i]) i,
+    ];
+    if (open.isEmpty) return;
+    final i = open.firstWhere((i) => _teams[i].teamId == null, orElse: () => open.last);
+    setState(() {
+      _teams[i] = t.toSide(present: _here);
+      _teams[1 - i].playerIds.removeWhere(_teams[i].playerIds.contains);
+      _size = max(_size, _teams[i].playerIds.length);
+    });
+  }
+
+  Widget _setTeamPicker(ColorScheme cs) {
+    final teams = _store.teams;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+            child: Text(
+              'Your teams: tap two for the matchup',
+              style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurfaceVariant),
+            ),
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final t in teams)
+                FilterChip(
+                  avatar: TeamSwatch(color: t.color, size: 16),
+                  label: Text(t.name),
+                  selected: _teams.any((s) => s.teamId == t.id),
+                  showCheckmark: false,
+                  onSelected: (_) => _pickSetTeam(t),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   List<Player> get _pool {
@@ -119,6 +188,9 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
   void _makeTeams({required bool balanced}) {
     final pool = _pool;
     setState(() {
+      for (var i = 0; i < 2; i++) {
+        if (!_locked[i]) _teams[i].teamId = null;
+      }
       final lockedIdx = _locked[0] ? 0 : (_locked[1] ? 1 : null);
       if (lockedIdx != null) {
         // Fill the other side from the bench.
@@ -257,6 +329,7 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
         children: [
+          if (_store.teams.isNotEmpty) _setTeamPicker(cs),
           Row(
             children: [
               for (var i = 0; i < 2; i++) ...[if (i == 1) const SizedBox(width: 10), Expanded(child: _teamHeader(i))],
@@ -380,6 +453,8 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
     final cs = Theme.of(context).colorScheme;
     final players = t.playerIds.map(_store.player).whereType<Player>().toList();
     final avg = players.isEmpty ? 0 : players.map((p) => p.overall).reduce((a, b) => a + b) / players.length;
+    final here = _here;
+    final missing = _store.team(t.teamId)?.playerIds.where((id) => !here.contains(id)).length ?? 0;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -429,7 +504,8 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
                     ],
                   ),
                   Text(
-                    '${players.length} players${players.isEmpty ? '' : ' · avg ${avg.round()}'}',
+                    '${players.length} players${players.isEmpty ? '' : ' · avg ${avg.round()}'}'
+                    '${missing > 0 ? ' · $missing not here' : ''}',
                     style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                 ],
@@ -495,21 +571,21 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(p.displayName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5)),
-                  Row(
-                    children: [
-                      if (p.positionLabel.isNotEmpty) ...[
-                        Text(
-                          p.positionLabel,
-                          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5, fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(width: 8),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        if (p.positionLabel.isNotEmpty)
+                          TextSpan(
+                            text: '${p.positionLabel}  ',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        TextSpan(text: 'OVR ${p.overall}'),
+                        if (gamesToday > 0) TextSpan(text: '  · played $gamesToday'),
                       ],
-                      Text('OVR ${p.overall}', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5)),
-                      if (gamesToday > 0) ...[
-                        const SizedBox(width: 8),
-                        Text('· played $gamesToday', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5)),
-                      ],
-                    ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5),
                   ),
                 ],
               ),

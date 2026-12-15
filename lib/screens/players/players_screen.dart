@@ -7,6 +7,7 @@ import '../../logic/stats.dart';
 import '../../models/player.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../teams/teams_view.dart';
 import 'player_detail_screen.dart';
 import 'player_edit_screen.dart';
 
@@ -20,6 +21,7 @@ class PlayersScreen extends StatefulWidget {
 class _PlayersScreenState extends State<PlayersScreen> {
   String _query = '';
   bool _showArchived = false;
+  bool _teams = false;
 
   @override
   Widget build(BuildContext context) {
@@ -40,9 +42,27 @@ class _PlayersScreenState extends State<PlayersScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Players · ${store.players.length}'),
+        title: Text(_teams ? 'Teams · ${store.teams.length}' : 'Players · ${store.players.length}'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(52),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, icon: Icon(Icons.person_rounded), label: Text('Players')),
+                  ButtonSegment(value: true, icon: Icon(Icons.groups_rounded), label: Text('Teams')),
+                ],
+                selected: {_teams},
+                showSelectedIcon: false,
+                onSelectionChanged: (s) => setState(() => _teams = s.first),
+              ),
+            ),
+          ),
+        ),
         actions: [
-          if (hasArchived)
+          if (hasArchived && !_teams)
             IconButton(
               tooltip: _showArchived ? 'Hide archived' : 'Show archived',
               icon: Icon(_showArchived ? Icons.inventory_2_rounded : Icons.inventory_2_outlined),
@@ -50,14 +70,23 @@ class _PlayersScreenState extends State<PlayersScreen> {
             ),
         ],
       ),
-      floatingActionButton: store.canEdit
+      floatingActionButton: store.canEdit && _teams && (store.teams.isNotEmpty || store.pastTeams.isNotEmpty)
+          ? FloatingActionButton.extended(
+              heroTag: 'newTeam',
+              onPressed: () => newTeam(context),
+              icon: const Icon(Icons.group_add_rounded),
+              label: const Text('New team'),
+            )
+          : store.canEdit && !_teams
           ? FloatingActionButton.extended(
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlayerEditScreen())),
               icon: const Icon(Icons.person_add_alt_1_rounded),
               label: const Text('Add player'),
             )
           : null,
-      body: all.isEmpty
+      body: _teams
+          ? const TeamsView()
+          : all.isEmpty
           ? EmptyState(
               emoji: '👟',
               title: 'Build your roster',
@@ -169,6 +198,7 @@ class _PlayerCard extends StatelessWidget {
                     ),
                     Text(
                       [
+                        if (context.read<AppStore>().teamOf(p.id) case final t?) t.name,
                         if (p.nickname?.isNotEmpty == true) p.name,
                         if (p.positionLabel.isNotEmpty) p.positionLabel,
                       ].join(' · '),

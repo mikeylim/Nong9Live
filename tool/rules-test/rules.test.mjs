@@ -68,6 +68,16 @@ describe('writing crew data', () => {
   });
 });
 
+describe('set teams', () => {
+  test('everyone in the crew sees teams; only scorekeepers and admins change them', async () => {
+    await assertSucceeds(setDoc(doc(as('scorer'), `crews/${CREW}/teams/t1`), { id: 't1', name: 'Black', playerIds: ['p1'] }));
+    await assertSucceeds(getDocs(collection(as('member'), `crews/${CREW}/teams`)));
+    await assertFails(setDoc(doc(as('member'), `crews/${CREW}/teams/t2`), { name: 'Sneaky' }));
+    await assertFails(getDocs(collection(as('stranger'), `crews/${CREW}/teams`)));
+    await assertSucceeds(deleteDoc(doc(as('owner'), `crews/${CREW}/teams/t1`)));
+  });
+});
+
 describe('joining with an invite', () => {
   test('anyone signed in can look up a code, but not list codes', async () => {
     await assertSucceeds(getDoc(doc(as('newbie'), 'invites', CODE)));

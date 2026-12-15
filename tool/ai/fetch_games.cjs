@@ -57,13 +57,17 @@ const email = login && (login.includes('@') ? login : `${login.toLowerCase()}@no
     try {
       const all = async (c) => (await getDocs(collection(db, `crews/${crew}/${c}`))).docs.map((d) => d.data());
       const players = await all('players');
+      const teams = await all('teams');
       const days = (await all('gameDays')).filter((d) => d.date.startsWith(date));
       const games = (await all('games')).filter((g) => days.some((d) => d.id === g.gameDayId));
       const out = path.join(root, `tool/ai/out/crew_${date}.json`);
       fs.mkdirSync(path.dirname(out), { recursive: true });
-      fs.writeFileSync(out, JSON.stringify({ crewName: inv.crewName, players, days, games }, null, 1));
+      fs.writeFileSync(out, JSON.stringify({ crewName: inv.crewName, players, teams, days, games }, null, 1));
       const names = Object.fromEntries(players.map((p) => [p.id, p.name]));
       console.log(`${inv.crewName}: ${days.length} run(s) on ${date}`);
+      for (const t of teams.filter((t) => !t.archived)) {
+        console.log(`  team ${t.name}: ${t.playerIds.map((i) => names[i] || '?').join(', ')}`);
+      }
       for (const g of games.sort((a, b) => a.number - b.number)) {
         console.log(`  game ${g.number} (${g.status}, ${g.events.length} plays): ` +
           g.teams.map((t) => `${t.name}: ${t.playerIds.map((i) => names[i] || '?').join(', ')}`).join('  vs  '));

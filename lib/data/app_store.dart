@@ -10,13 +10,14 @@ import '../models/game.dart';
 import '../models/game_day.dart';
 import '../models/game_event.dart';
 import '../models/player.dart';
+import '../models/team.dart';
 
 const _uuid = Uuid();
 String newId() => _uuid.v4();
 
 DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
-enum ChangeKind { player, gameDay, game, settings }
+enum ChangeKind { player, gameDay, game, settings, team }
 
 /// A local edit, announced so the cloud sync can push it.
 @immutable
@@ -41,7 +42,7 @@ class StoreChange {
 /// go through the `remote*` methods, which update the data without
 /// announcing it again (that would echo it straight back to the cloud).
 class AppStore extends ChangeNotifier {
-  AppStore._(this._playersBox, this._daysBox, this._gamesBox, this._eventsBox, this._metaBox);
+  AppStore._(this._playersBox, this._daysBox, this._gamesBox, this._eventsBox, this._metaBox, this._teamsBox);
 
   static const backupFormat = 'nong9live-backup';
   static const backupVersion = 1;
@@ -51,8 +52,10 @@ class AppStore extends ChangeNotifier {
   final Box<String> _gamesBox;
   final Box<String> _eventsBox;
   final Box<String> _metaBox;
+  final Box<String> _teamsBox;
 
   final Map<String, Player> _players = {};
+  final Map<String, Team> _teams = {};
   final Map<String, GameDay> _days = {};
   final Map<String, Game> _games = {};
   final Map<String, List<GameEvent>> _events = {};
@@ -92,6 +95,7 @@ class AppStore extends ChangeNotifier {
       await box('games'),
       await box('events'),
       await box('meta'),
+      await box('teams'),
     );
     store._load();
     return store;
@@ -117,6 +121,10 @@ class AppStore extends ChangeNotifier {
     }
     for (final list in _events.values) {
       list.sort((a, b) => a.at.compareTo(b.at));
+    }
+    for (final s in _teamsBox.values) {
+      final t = Team.fromJson(dec(s));
+      _teams[t.id] = t;
     }
     final rawSettings = _metaBox.get('settings');
     if (rawSettings != null) settings = AppSettings.fromJson(dec(rawSettings));
@@ -213,6 +221,72 @@ class AppStore extends ChangeNotifier {
     for (final d in touchedDays) {
       _emit(ChangeKind.gameDay, d);
     }
+  }
+
+  // ---------------------------------------------------------------- teams
+
+  /// Current teams, in the order they were made.
+  List<Team> get teams => _teams.values.where((t) => !t.archived).toList()
+    ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+  /// Teams from earlier seasons, newest first.
+  List<Team> get pastTeams => _teams.values.where((t) => t.archived).toList()
+    ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  Team? team(String? id) => id == null ? null : _teams[id];
+
+  /// The current team [playerId] plays for, if any.
+  Team? teamOf(String playerId) => teams.where((t) => t.playerIds.contains(playerId)).firstOrNull;
+
+  /// Saves [t]. A player is on one current team at a time, so anyone on [t]
+  /// leaves the team they were on.
+  void saveTeam(Team t) {
+    final touched = <Team>[];
+    if (!t.archived) {
+      for (final other in teams) {
+        if (other.id == t.id) continue;
+        final before = other.playerIds.length;
+        other.playerIds.removeWhere(t.playerIds.contains);
+        if (other.playerIds.length != before) touched.add(other);
+      }
+    }
+    batch(() {
+      for (final x in [...touched, t]) {
+        _teams[x.id] = x;
+        _put(_teamsBox, x.id, x.toJson());
+        _changed();
+        _emit(ChangeKind.team, x.id);
+      }
+    });
+  }
+
+  /// Whether a team has played (then it's retired instead of deleted, so its
+  /// record and box scores keep their name).
+  bool teamHasGames(String id) => _games.values.any((g) => g.teams.any((s) => s.teamId == id));
+
+  /// Deletes a team, or retires it if it has played.
+  void deleteTeam(String id) {
+    final t = _teams[id];
+    if (t == null) return;
+    if (teamHasGames(id)) {
+      t.archived = true;
+      saveTeam(t);
+      return;
+    }
+    _teams.remove(id);
+    unawaited(_teamsBox.delete(id));
+    _changed();
+    _emit(ChangeKind.team, id);
+  }
+
+  /// A new season: every current team becomes a past team (records kept).
+  void retireTeams() {
+    batch(() {
+      for (final t in teams) {
+        t.archived = true;
+        saveTeam(t);
+      }
+    });
   }
 
   // ------------------------------------------------------------ game days
@@ -456,6 +530,18 @@ class AppStore extends ChangeNotifier {
     _changed();
   }
 
+  void remotePutTeam(Team t) {
+    _teams[t.id] = t;
+    _put(_teamsBox, t.id, t.toJson());
+    _changed();
+  }
+
+  void remoteDeleteTeam(String id) {
+    if (_teams.remove(id) == null) return;
+    unawaited(_teamsBox.delete(id));
+    _changed();
+  }
+
   void remotePutGameDay(GameDay d) {
     _days[d.id] = d;
     _put(_daysBox, d.id, d.toJson());
@@ -505,12 +591,14 @@ class AppStore extends ChangeNotifier {
         'gameDays': _days.values.map((d) => d.toJson()).toList(),
         'games': _games.values.map((g) => g.toJson()).toList(),
         'events': [for (final l in _events.values) ...l.map((e) => e.toJson())],
+        'teams': _teams.values.map((t) => t.toJson()).toList(),
       };
 
   Set<StoreChange> _allKeys() => {
         for (final id in _players.keys) StoreChange(ChangeKind.player, id),
         for (final id in _days.keys) StoreChange(ChangeKind.gameDay, id),
         for (final id in _games.keys) StoreChange(ChangeKind.game, id),
+        for (final id in _teams.keys) StoreChange(ChangeKind.team, id),
       };
 
   /// Replaces all data with a backup. Throws [FormatException] if invalid.
@@ -525,6 +613,7 @@ class AppStore extends ChangeNotifier {
     final days = list('gameDays').map(GameDay.fromJson).toList();
     final games = list('games').map(Game.fromJson).toList();
     final events = list('events').map(GameEvent.fromJson).toList();
+    final teams = list('teams').map(Team.fromJson).toList();
     final newSettings =
         json['settings'] is Map ? AppSettings.fromJson((json['settings'] as Map).cast<String, dynamic>()) : settings;
 
@@ -545,12 +634,16 @@ class AppStore extends ChangeNotifier {
     for (final l in _events.values) {
       l.sort((a, b) => a.at.compareTo(b.at));
     }
+    for (final t in teams) {
+      _teams[t.id] = t;
+    }
     settings = newSettings;
     String enc(Map<String, dynamic> m) => jsonEncode(m);
     await _playersBox.putAll({for (final p in players) p.id: enc(p.toJson())});
     await _daysBox.putAll({for (final d in days) d.id: enc(d.toJson())});
     await _gamesBox.putAll({for (final g in games) g.id: enc(g.toJson())});
     await _eventsBox.putAll({for (final e in events) e.id: enc(e.toJson())});
+    await _teamsBox.putAll({for (final t in teams) t.id: enc(t.toJson())});
     await _metaBox.put('settings', enc(settings.toJson()));
     _changed();
     // Announce everything new, plus whatever the backup no longer has.
@@ -565,11 +658,13 @@ class AppStore extends ChangeNotifier {
     _days.clear();
     _games.clear();
     _events.clear();
+    _teams.clear();
     await Future.wait([
       _playersBox.clear(),
       _daysBox.clear(),
       _gamesBox.clear(),
       _eventsBox.clear(),
+      _teamsBox.clear(),
     ]);
   }
 

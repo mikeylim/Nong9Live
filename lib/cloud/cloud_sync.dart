@@ -11,6 +11,7 @@ import '../models/game.dart';
 import '../models/game_day.dart';
 import '../models/game_event.dart';
 import '../models/player.dart';
+import '../models/team.dart';
 import 'remote.dart';
 
 enum SyncStatus { connecting, live, offline, error }
@@ -31,7 +32,7 @@ class CloudSync {
   final CrewRemote remote;
   final Duration debounce;
 
-  static const collections = ['players', 'gameDays', 'games', 'photos'];
+  static const collections = ['players', 'gameDays', 'games', 'photos', 'teams'];
 
   /// Firestore documents max out at 1 MB; photos are stored as base64.
   static const maxPhotoBytes = 700 * 1024;
@@ -150,6 +151,13 @@ class CloudSync {
             'events': [for (final e in store.eventsFor(c.id)) e.toJson()],
           });
         }
+      case ChangeKind.team:
+        final t = store.team(c.id);
+        if (t == null) {
+          await remote.delete('teams', c.id);
+        } else {
+          await remote.set('teams', c.id, t.toJson());
+        }
       case ChangeKind.settings:
         break;
     }
@@ -196,6 +204,7 @@ class CloudSync {
     final kind = switch (collection) {
       'players' => ChangeKind.player,
       'gameDays' => ChangeKind.gameDay,
+      'teams' => ChangeKind.team,
       _ => ChangeKind.game,
     };
     store.batch(() {
@@ -227,6 +236,8 @@ class CloudSync {
           ];
           store.remotePutGame(Game.fromJson(data), events);
         }
+      case ChangeKind.team:
+        data == null ? store.remoteDeleteTeam(d.id) : store.remotePutTeam(Team.fromJson(data));
       case ChangeKind.settings:
         break;
     }

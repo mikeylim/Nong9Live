@@ -83,8 +83,18 @@ class _CheckinScreenState extends State<CheckinScreen> {
     final day = store.gameDay(widget.dayId);
     final cs = Theme.of(context).colorScheme;
     if (day == null) return const Scaffold(body: EmptyState(emoji: '🤷', title: 'Run not found'));
+    // Team by team (handy for lining a team up), then by name.
+    final teams = store.teams;
+    int teamIndex(Player p) {
+      final i = teams.indexWhere((t) => t.playerIds.contains(p.id));
+      return i < 0 ? teams.length : i;
+    }
+
     final players = day.attendeeIds.map(store.player).whereType<Player>().toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      ..sort((a, b) {
+        final c = teamIndex(a).compareTo(teamIndex(b));
+        return c != 0 ? c : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
 
     return Scaffold(
       appBar: AppBar(title: const Text('Check-in photos')),
@@ -145,7 +155,23 @@ class _CheckinScreenState extends State<CheckinScreen> {
                   child: LinearProgressIndicator(value: done / players.length, minHeight: 8),
                 ),
                 const SizedBox(height: 12),
-                for (final p in players)
+                for (final (i, p) in players.indexed) ...[
+                  if (teams.isNotEmpty && (i == 0 || teamIndex(players[i - 1]) != teamIndex(p)))
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
+                      child: Row(
+                        children: [
+                          if (teamIndex(p) < teams.length) ...[
+                            TeamSwatch(color: teams[teamIndex(p)].color, size: 14),
+                            const SizedBox(width: 8),
+                          ],
+                          Text(
+                            teamIndex(p) < teams.length ? teams[teamIndex(p)].name : 'No team',
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ],
+                      ),
+                    ),
                   _PlayerRow(
                     player: p,
                     slots: [
@@ -162,6 +188,7 @@ class _CheckinScreenState extends State<CheckinScreen> {
                         ),
                     ],
                   ),
+                ],
               ],
             ],
           );

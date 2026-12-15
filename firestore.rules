@@ -7,7 +7,7 @@ rules_version = '2';
 // crews/{crewId}                 name, owner, crew-wide settings
 // crews/{crewId}/members/{uid}   role: admin | scorer | member
 // crews/{crewId}/private/invite  the current invite code (admins only)
-// crews/{crewId}/{players|gameDays|games|photos}/{id}   the crew's data
+// crews/{crewId}/{players|gameDays|games|photos|teams}/{id}   the crew's data
 // crews/{crewId}/{checkins|checkinPhotos}/{id}         game-day photos for the AI (admins, scorekeepers)
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -92,6 +92,10 @@ service cloud.firestore {
         allow write: if canEdit(crewId);
       }
       match /photos/{id} {
+        allow read: if isMember(crewId);
+        allow write: if canEdit(crewId);
+      }
+      match /teams/{id} {
         allow read: if isMember(crewId);
         allow write: if canEdit(crewId);
       }

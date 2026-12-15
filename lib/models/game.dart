@@ -84,12 +84,15 @@ const teamColorPresets = <(String, Color)>[
 ];
 
 class TeamSide {
-  TeamSide({required this.name, required this.colorValue, List<String>? playerIds})
+  TeamSide({required this.name, required this.colorValue, List<String>? playerIds, this.teamId})
       : playerIds = playerIds ?? <String>[];
 
   String name;
   int colorValue;
   List<String> playerIds;
+
+  /// The set team playing this side, if any (null for pickup sides).
+  String? teamId;
 
   Color get color => Color(colorValue);
 
@@ -97,14 +100,20 @@ class TeamSide {
   Color get onColor =>
       ThemeData.estimateBrightnessForColor(color) == Brightness.dark ? Colors.white : const Color(0xFF15171F);
 
-  TeamSide copy() => TeamSide(name: name, colorValue: colorValue, playerIds: [...playerIds]);
+  TeamSide copy() => TeamSide(name: name, colorValue: colorValue, playerIds: [...playerIds], teamId: teamId);
 
-  Map<String, dynamic> toJson() => {'name': name, 'colorValue': colorValue, 'playerIds': playerIds};
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'colorValue': colorValue,
+        'playerIds': playerIds,
+        if (teamId != null) 'teamId': teamId,
+      };
 
   factory TeamSide.fromJson(Map<String, dynamic> j) => TeamSide(
         name: j['name'] as String? ?? 'Team',
         colorValue: (j['colorValue'] as num?)?.toInt() ?? 0xFF9E9E9E,
         playerIds: ((j['playerIds'] as List?) ?? []).cast<String>(),
+        teamId: j['teamId'] as String?,
       );
 }
 

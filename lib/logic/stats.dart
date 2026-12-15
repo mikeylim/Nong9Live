@@ -3,6 +3,7 @@ import '../models/game.dart';
 import '../models/game_day.dart';
 import '../models/game_event.dart';
 import '../models/player.dart';
+import '../models/team.dart';
 import 'scoring.dart';
 
 /// Accumulated box-score numbers (one game, a day, or a whole career).
@@ -120,6 +121,24 @@ class BoxScore {
     if (winner == null) return GameResult.tie;
     return winner == team ? GameResult.win : GameResult.loss;
   }
+}
+
+/// A set team's results over every game it played.
+class TeamRecord {
+  TeamRecord(this.team);
+  final Team team;
+  int wins = 0, losses = 0, ties = 0, pointsFor = 0, pointsAgainst = 0;
+
+  /// Its finished games, newest first.
+  final games = <BoxScore>[];
+
+  /// Each player's numbers in this team's games (subs included).
+  final players = <String, StatLine>{};
+
+  int get gp => games.length;
+  int get diff => pointsFor - pointsAgainst;
+  double get winPct => wins + losses == 0 ? 0 : wins / (wins + losses);
+  String get label => ties > 0 ? '$wins–$losses–$ties' : '$wins–$losses';
 }
 
 class PlayerGameLine {
@@ -339,6 +358,76 @@ class StatsEngine {
       l.sort((a, b) => b.when.compareTo(a.when));
     }
     return _logs = logs;
+  }
+
+  TeamRecord teamRecord(Team t) {
+    final r = TeamRecord(t);
+    final games = store.allGames.where((g) => g.isFinished && g.teams.any((s) => s.teamId == t.id)).toList()
+      ..sort((a, b) => (b.startedAt ?? b.createdAt).compareTo(a.startedAt ?? a.createdAt));
+    for (final g in games) {
+      final side = g.teams.indexWhere((s) => s.teamId == t.id);
+      final box = boxScore(g);
+      r.games.add(box);
+      r.pointsFor += box.scores[side];
+      r.pointsAgainst += box.scores[1 - side];
+      switch (box.resultFor(side)) {
+        case GameResult.win:
+          r.wins++;
+        case GameResult.loss:
+          r.losses++;
+        case GameResult.tie:
+          r.ties++;
+        case null:
+          break;
+      }
+      for (final e in box.players[side].entries) {
+        r.players.putIfAbsent(e.key, StatLine.new).merge(e.value);
+      }
+    }
+    return r;
+  }
+
+  /// Current teams, best record first.
+  List<TeamRecord> standings() => store.teams.map(teamRecord).toList()
+    ..sort((a, b) {
+      final c = b.winPct.compareTo(a.winPct);
+      if (c != 0) return c;
+      final w = b.wins.compareTo(a.wins);
+      return w != 0 ? w : b.diff.compareTo(a.diff);
+    });
+
+  /// The set teams that should play next on [dayId]: the winner stays and
+  /// the team that has waited longest comes on (a rematch with two teams).
+  /// Null unless at least two current teams have someone here.
+  List<Team>? nextMatchup(String dayId) {
+    final day = store.gameDay(dayId);
+    if (day == null) return null;
+    final here = day.attendeeIds.toSet();
+    final teams = store.teams.where((t) => t.playerIds.any(here.contains)).toList();
+    if (teams.length < 2) return null;
+    final games = store.gamesFor(dayId).where((g) => g.isFinished).toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final lastPlayed = <String, DateTime>{
+      for (final g in games)
+        for (final s in g.teams)
+          if (s.teamId != null) s.teamId!: g.createdAt,
+    };
+    int waitedLonger(Team a, Team b) {
+      final la = lastPlayed[a.id], lb = lastPlayed[b.id];
+      final c = la == null || lb == null ? (la == null ? 0 : 1) - (lb == null ? 0 : 1) : la.compareTo(lb);
+      return c != 0 ? c : teams.indexOf(a).compareTo(teams.indexOf(b));
+    }
+
+    final last = games.lastOrNull;
+    if (last == null) return [teams[0], teams[1]];
+    final w = boxScore(last).winner;
+    final stay = w == null ? null : teams.where((t) => t.id == last.teams[w].teamId).firstOrNull;
+    if (stay == null) {
+      final order = [...teams]..sort(waitedLonger);
+      return [order[0], order[1]];
+    }
+    final others = teams.where((t) => t.id != stay.id).toList()..sort(waitedLonger);
+    return [stay, others.first];
   }
 
   List<PlayerGameLine> gameLog(String playerId, {StatsRange range = StatsRange.allTime, DateTime? now}) {

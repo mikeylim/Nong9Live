@@ -9,6 +9,7 @@ import 'package:nong9live/data/photo_store.dart';
 import 'package:nong9live/models/game.dart';
 import 'package:nong9live/models/game_event.dart';
 import 'package:nong9live/models/player.dart';
+import 'package:nong9live/models/team.dart';
 
 import 'helpers.dart';
 
@@ -100,6 +101,31 @@ void main() {
     final events = remote.docs['games']![g.id]!['events'] as List;
     expect(events, hasLength(2));
     expect(remote.docs['games']![g.id]!['status'], 'live');
+  });
+
+  test('teams sync both ways, and moving a player saves both teams', () async {
+    final jay = addPlayer(store, 'Jay');
+    final black = Team(id: 't-black', name: 'Black', colorValue: 0xFF000000, playerIds: [jay.id]);
+    store.saveTeam(black);
+    await settle();
+    expect(remote.docs['teams']!['t-black']!['playerIds'], [jay.id]);
+
+    final red = Team(id: 't-red', name: 'Red', colorValue: 0xFFE53935, playerIds: [jay.id]);
+    remote.writes.clear();
+    store.saveTeam(red); // Jay moves to Red
+    await settle();
+    expect(remote.writes.toSet(), {'set teams/t-black', 'set teams/t-red'});
+    expect(remote.docs['teams']!['t-black']!['playerIds'], isEmpty);
+
+    remote.writes.clear();
+    final white = Team(id: 't-white', name: 'White', colorValue: 0xFFFFFFFF);
+    remote.push('teams', [RemoteDoc(white.id, white.toJson())]);
+    await settle();
+    expect(store.team('t-white')?.name, 'White');
+    expect(remote.writes, isEmpty);
+    remote.push('teams', [RemoteDoc('t-white', null)]);
+    await settle();
+    expect(store.team('t-white'), isNull);
   });
 
   test('remote changes land in the store without being echoed back', () async {
