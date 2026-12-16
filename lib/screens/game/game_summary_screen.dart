@@ -85,9 +85,9 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
   void _nextGame(BoxScore box) {
     final g = box.game;
     final store = context.read<AppStore>();
-    // Set teams rotate: winner stays, the team that's waited longest is up.
-    final up = g.teams.any((s) => s.teamId != null) ? context.read<StatsEngine>().nextMatchup(g.gameDayId) : null;
-    final here = store.gameDay(g.gameDayId)?.attendeeIds.toSet();
+    // Set teams rotate: winner stays in its shirt, the team that's waited
+    // longest comes on in the loser's.
+    final up = g.teams.any((s) => s.teamId != null) ? context.read<StatsEngine>().nextSides(g.gameDayId) : null;
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) {
@@ -115,8 +115,10 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                   _OptionTile(
                     emoji: '👥',
                     title: 'Next up: ${up[0].name} vs ${up[1].name}',
-                    subtitle: store.teams.length > 2 ? 'Winner stays, the waiting team comes on' : 'Your two teams again',
-                    onTap: () => go([for (final t in up) t.toSide(present: here)]),
+                    subtitle:
+                        '${shirtName(up[0].colorValue)} vs ${shirtName(up[1].colorValue)} shirts · '
+                        '${store.teams.length > 2 ? 'winner stays, the waiting team comes on' : 'your two teams again'}',
+                    onTap: () => go(up),
                   ),
                 if (w != null)
                   _OptionTile(

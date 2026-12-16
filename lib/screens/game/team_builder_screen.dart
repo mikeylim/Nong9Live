@@ -49,15 +49,18 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
     final games = store.gamesFor(widget.dayId);
     // The game played last, which isn't always the highest number.
     _previous = games.isEmpty ? null : games.reduce((a, b) => b.createdAt.isAfter(a.createdAt) ? b : a);
-    // With set teams, start on who's up next (winner stays, the team that
-    // has waited longest comes on).
-    final matchup = widget.initialTeams == null ? context.read<StatsEngine>().nextMatchup(widget.dayId) : null;
+    // With set teams, start on who's up next (winner stays in its shirt, the
+    // team that has waited longest comes on in the loser's).
+    final matchup = widget.initialTeams == null ? context.read<StatsEngine>().nextSides(widget.dayId) : null;
     if (widget.initialTeams != null) {
       _teams = widget.initialTeams!.map((t) => t.copy()).toList();
     } else if (matchup != null) {
-      _teams = [for (final t in matchup) t.toSide(present: _here)];
+      _teams = matchup;
     } else if (_previous != null) {
-      _teams = _previous!.teams.map((t) => TeamSide(name: t.name, colorValue: t.colorValue)).toList();
+      _teams = [
+        for (final t in _previous!.teams)
+          TeamSide(name: t.teamId == null ? t.name : shirtName(t.colorValue), colorValue: t.colorValue),
+      ];
     } else {
       _teams = [
         TeamSide(name: teamColorPresets[1].$1, colorValue: teamColorPresets[1].$2.toARGB32()),
@@ -75,6 +78,17 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
     _locked[0] = widget.lockFirstTeam;
   }
 
+  /// Swaps the two sides' shirts (the teams stay put).
+  void _swapShirts() => setState(() {
+    final a = _teams[0], b = _teams[1];
+    final shirt = a.colorValue;
+    a.colorValue = b.colorValue;
+    b.colorValue = shirt;
+    for (final (side, other) in [(a, b), (b, a)]) {
+      if (side.teamId == null && side.name == shirtName(other.colorValue)) side.name = shirtName(side.colorValue);
+    }
+  });
+
   /// Who's checked in for this run.
   Set<String> get _here => _store.gameDay(widget.dayId)!.attendeeIds.toSet();
 
@@ -83,7 +97,8 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
     final at = _teams.indexWhere((s) => s.teamId == t.id);
     if (at >= 0) {
       if (_locked[at]) return;
-      setState(() => _teams[at] = TeamSide(name: t.name, colorValue: t.colorValue));
+      final shirt = _teams[at].colorValue;
+      setState(() => _teams[at] = TeamSide(name: shirtName(shirt), colorValue: shirt));
       return;
     }
     final open = [
@@ -93,7 +108,8 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
     if (open.isEmpty) return;
     final i = open.firstWhere((i) => _teams[i].teamId == null, orElse: () => open.last);
     setState(() {
-      _teams[i] = t.toSide(present: _here);
+      // The team plays in the shirt this side is wearing, not its team color.
+      _teams[i] = t.toSide(present: _here)..colorValue = _teams[i].colorValue;
       _teams[1 - i].playerIds.removeWhere(_teams[i].playerIds.contains);
       _size = max(_size, _teams[i].playerIds.length);
     });
@@ -384,6 +400,12 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
                     }),
                   ),
                 ],
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.swap_horiz_rounded),
+                  label: const Text('Swap shirts'),
+                  onPressed: _swapShirts,
+                ),
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.clear_all_rounded),

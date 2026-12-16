@@ -137,7 +137,7 @@ class _TeamEditScreenState extends State<TeamEditScreen> {
                         Icon(Icons.palette_rounded, color: onColor),
                         const SizedBox(width: 10),
                         Text(
-                          'Jersey color',
+                          'Team color',
                           style: TextStyle(color: onColor, fontWeight: FontWeight.w800),
                         ),
                         const Spacer(),

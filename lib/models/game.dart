@@ -83,6 +83,13 @@ const teamColorPresets = <(String, Color)>[
   ('Navy', Color(0xFF283593)),
 ];
 
+/// The shirts most pickup games are played in.
+final shirtBlack = teamColorPresets[1].$2.toARGB32();
+final shirtWhite = teamColorPresets[0].$2.toARGB32();
+
+/// "Black" for a black shirt, etc. ("Team" for a color that isn't a preset).
+String shirtName(int color) => teamColorPresets.where((c) => c.$2.toARGB32() == color).firstOrNull?.$1 ?? 'Team';
+
 class TeamSide {
   TeamSide({required this.name, required this.colorValue, List<String>? playerIds, this.teamId})
       : playerIds = playerIds ?? <String>[];

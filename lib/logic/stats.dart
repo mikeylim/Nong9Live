@@ -430,6 +430,28 @@ class StatsEngine {
     return [stay, others.first];
   }
 
+  /// The next matchup as game sides, in shirts: the winner keeps the shirt
+  /// it wore, the team coming on takes the loser's. The first game of the
+  /// day (or after a tie) is black vs white.
+  List<TeamSide>? nextSides(String dayId) {
+    final teams = nextMatchup(dayId);
+    if (teams == null) return null;
+    final here = store.gameDay(dayId)!.attendeeIds.toSet();
+    var shirts = [shirtBlack, shirtWhite];
+    final last = store.gamesFor(dayId).where((g) => g.isFinished).fold<Game?>(
+          null,
+          (a, g) => a == null || g.createdAt.isAfter(a.createdAt) ? g : a,
+        );
+    final w = last == null ? null : boxScore(last).winner;
+    if (last != null && w != null && last.teams[w].teamId == teams[0].id) {
+      final kept = last.teams[w].colorValue, handedOn = last.teams[1 - w].colorValue;
+      if (kept != handedOn) shirts = [kept, handedOn];
+    }
+    return [
+      for (var i = 0; i < 2; i++) teams[i].toSide(present: here)..colorValue = shirts[i],
+    ];
+  }
+
   List<PlayerGameLine> gameLog(String playerId, {StatsRange range = StatsRange.allTime, DateTime? now}) {
     final n = now ?? DateTime.now();
     return (_allLogs[playerId] ?? const []).where((l) => range.includes(l.when, n)).toList();

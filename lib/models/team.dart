@@ -18,7 +18,8 @@ class Team {
   final String id;
   String name;
 
-  /// Jersey color.
+  /// The team's own color (standings, team page). Shirts are per game: a
+  /// game side keeps the shirt color it was played in.
   int colorValue;
   List<String> playerIds;
 

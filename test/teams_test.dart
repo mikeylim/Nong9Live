@@ -77,8 +77,14 @@ void main() {
       store.createGameDay(date: DateTime(2026, 12, 15), attendeeIds: [for (final n in here ?? p.keys) p[n]!.id]);
 
   /// A finished game between two set teams, [winner] scoring 11 to [loserPts].
-  Game play(GameDay day, Team a, Team b, {required Team winner, int loserPts = 5}) {
-    final g = store.createGame(gameDayId: day.id, teams: [a.toSide(), b.toSide()], rules: GameRules());
+  /// [a] plays in black and [b] in white unless [shirts] says otherwise.
+  Game play(GameDay day, Team a, Team b, {required Team winner, int loserPts = 5, List<int>? shirts}) {
+    final sh = shirts ?? [shirtBlack, shirtWhite];
+    final g = store.createGame(
+      gameDayId: day.id,
+      teams: [a.toSide()..colorValue = sh[0], b.toSide()..colorValue = sh[1]],
+      rules: GameRules(),
+    );
     final s = Scorer(store, g);
     final w = winner == a ? 0 : 1;
     s.log(null, EventType.ftMade, team: w);
@@ -160,6 +166,18 @@ void main() {
     expect(stats.nextMatchup(run(here: ['Jay', 'Danny', 'Lee']).id), isNull);
   });
 
+  test('shirts: black vs white to start; the winner keeps its shirt, the next team takes the loser\'s', () async {
+    await setUpTeams();
+    final day = run();
+    String shirts() => stats.nextSides(day.id)!.map((s) => '${s.name} in ${shirtName(s.colorValue)}').join(', ');
+    expect(shirts(), 'Black in Black, White in White');
+    play(day, black, white, winner: white); // White won in white
+    expect(shirts(), 'White in White, Red in Black');
+    play(day, white, red, winner: red, shirts: [shirtWhite, shirtBlack]); // Red won in black
+    expect(shirts(), 'Red in Black, Black in White');
+    expect(stats.nextSides(day.id)!.first.teamId, red.id);
+  });
+
   testWidgets('team builder starts on the next matchup, with only who is here', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.6;
@@ -181,10 +199,17 @@ void main() {
     await tester.tap(find.widgetWithText(FilterChip, 'Red'));
     await frames(tester);
 
+    // Red takes White's place in the white shirt; then the teams swap shirts.
+    await tester.ensureVisible(find.text('Swap shirts'));
+    await tester.tap(find.text('Swap shirts'));
+    await frames(tester);
+
     await tester.tap(find.textContaining('Tip off'));
     await frames(tester);
     final g = store.gamesFor(day.id).single;
     expect(g.teams.map((s) => s.teamId), [black.id, red.id]);
+    expect(g.teams.map((s) => s.name), ['Black', 'Red']);
+    expect(g.teams.map((s) => shirtName(s.colorValue)), ['White', 'Black']);
     expect(g.teams[0].playerIds.toSet(), {p['Jay']!.id, p['Danny']!.id});
     expect(g.teams[1].playerIds.toSet(), {p['Alex']!.id, p['Kim']!.id});
 
