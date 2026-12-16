@@ -65,9 +65,23 @@ def prepare(src: pathlib.Path, dst: pathlib.Path) -> pathlib.Path:
     return dst
 
 
+# The app's shirt colours (lib/models/game.dart teamColorPresets).
+SHIRTS = {'white': 0xF1F1F1, 'black': 0x2B2B2B, 'red': 0xE53935, 'blue': 0x1E88E5, 'green': 0x43A047,
+          'yellow': 0xFDD835, 'orange': 0xFF6B1A, 'purple': 0x8E24AA, 'gray': 0x9E9E9E, 'navy': 0x283593}
+
+
+def shirt_name(color_value: int) -> str:
+    """The nearest shirt colour name for a side's colour. Never the side's name: with set teams that's
+    e.g. "Team <player>", and names must not reach Gemini."""
+    rgb = [(color_value >> s) & 0xFF for s in (16, 8, 0)]
+    return min(SHIRTS, key=lambda k: sum((a - ((SHIRTS[k] >> s) & 0xFF)) ** 2 for a, s in zip(rgb, (16, 8, 0))))
+
+
 DESCRIBE = """These are reference photos of pickup basketball players, taken at the gym on game day,
 labelled by ID ({ids}). Later you'll have to spot these players in a distant, moving game video
-where teams wear the same shirt colour and there are no jersey numbers.
+where teams wear the same shirt colour and there are no jersey numbers. Teams often swap between
+black and white shirts from one game to the next, so the shirt in a photo may not be the one in the
+video: describe it, but lean on everything else.
 
 For each ID, describe what will identify them FROM A DISTANCE: relative height and build (compare
 players if group photos allow), hair/head (headband, cap...), big facial features only (beard,
@@ -77,7 +91,7 @@ socks, shoes (colours!), and accessories (knee or arm sleeves, watch, tape).
 Return JSON:
 {{"teams": [{{"shirt": "colour", "players": [{{"id": "ID", "height": "tallest / tall / average / short / shortest",
 "build": "...", "head": "...", "face": "...", "clothing": "...", "shoes": "...", "style_of_play": "unknown",
-"notes": "the single most distinctive thing, and who they could be confused with"}}]}}]}}"""
+"notes": "the single most distinctive thing apart from the shirt, and who they could be confused with"}}]}}]}}"""
 
 
 def main():
@@ -103,7 +117,10 @@ def main():
         if not game:
             raise SystemExit(f'No game {a.game} in the run on {day["date"][:10]}')
         for t in game['teams']:
-            teams.append((t['name'].strip().lower(), [pname.get(i, i) for i in t['playerIds']]))
+            teams.append((shirt_name(int(t.get('colorValue', 0xFF9E9E9E))), [pname.get(i, i) for i in t['playerIds']]))
+        if teams[0][0] == teams[1][0]:
+            raise SystemExit(f'Both sides of game {a.game} have a {teams[0][0]} shirt in the app. Set each '
+                             "team's shirt colour for that game (or use --team black=... --team white=...).")
         print('line-ups from the app:', '; '.join(f'{c}: {", ".join(ns)}' for c, ns in teams))
     for t in a.team or []:
         colour, names = t.split('=', 1)
@@ -164,6 +181,11 @@ def main():
         raise SystemExit('No usable photos found.')
 
     prompt = DESCRIBE.format(ids=', '.join(names_by_id))
+    # Names stay on this computer: refuse to send if one slipped into the text.
+    leaked = [n for n in all_names if re.search(rf'\b{re.escape(n.lower())}\b', prompt.lower())]
+    leaked += [n for n in all_names for im in images if re.search(rf'\b{re.escape(n.lower())}\b', im['label'].lower())]
+    if leaked:
+        raise SystemExit(f'Refusing to send: player names in the prompt ({", ".join(sorted(set(leaked)))})')
     if heights:
         prompt += '\nKnown heights: ' + ', '.join(f'{k} {v} cm' for k, v in heights.items())
     text, usage = generate([*image_parts(images), {'text': prompt}], a.model, high_res=True)

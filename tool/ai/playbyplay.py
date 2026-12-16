@@ -32,8 +32,9 @@ def roster_text(roster: dict) -> str:
 def photo_note(roster: dict) -> str:
     if not roster.get('images'):
         return ''
-    return ('\nThe reference photos above were taken at the gym the same day, so clothes and shoes match '
-            'the video exactly. Use them to tell players apart.\n')
+    return ('\nThe reference photos above were taken at the gym the same day: shorts, shoes, socks, sleeves and '
+            'accessories match the video. Teams often swap black and white shirts between games, so a '
+            "player's shirt in the video may differ from the photo: tell players apart by everything else.\n")
 
 
 def load_roster(vid: str, path: str | None) -> tuple[dict, pathlib.Path]:
