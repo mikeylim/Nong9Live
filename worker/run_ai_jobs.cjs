@@ -6,8 +6,9 @@
 //
 // Runs every 10 minutes in GitHub Actions (.github/workflows/ai-jobs.yml), or on a Mac:
 //   NODE_PATH=tool/rules-test/node_modules node worker/run_ai_jobs.cjs [--dry-run]
-// Settings come from the environment, or from .env on a Mac: GEMINI_API_KEY, NONG9_STATS_LOGIN,
-// NONG9_STATS_PASSWORD and NONG9_INVITE_CODE (the crew's invite code).
+// Settings come from the environment, or from .env on a Mac: GEMINI_API_KEY, NONG9_STATS_LOGIN and
+// NONG9_STATS_PASSWORD. It works for every crew that login belongs to (NONG9_INVITE_CODE, if set,
+// limits it to that crew).
 // Logs only counts and step names: a public repository's workflow logs are public.
 const fs = require('fs');
 const path = require('path');
@@ -32,7 +33,7 @@ if (fs.existsSync(dotenv)) {
     if (m && !env[m[1]]) env[m[1]] = m[2].trim().replace(/^["']|["']$/g, '');
   }
 }
-const missing = ['GEMINI_API_KEY', 'NONG9_STATS_LOGIN', 'NONG9_STATS_PASSWORD', 'NONG9_INVITE_CODE'].filter((k) => !env[k]);
+const missing = ['GEMINI_API_KEY', 'NONG9_STATS_LOGIN', 'NONG9_STATS_PASSWORD'].filter((k) => !env[k]);
 if (missing.length) {
   console.log(`AI worker not set up yet (missing ${missing.join(', ')}); nothing to do.`);
   process.exit(0);
@@ -149,29 +150,21 @@ async function runJob(crew, ref, job) {
   return 'failed';
 }
 
-(async () => {
-  await signInWithEmailAndPassword(auth, email, env.NONG9_STATS_PASSWORD);
-  try {
+/** The crews to work for: the login's own crew list (users/{uid}), or the one invite code given. */
+async function crewIds(uid) {
+  if (env.NONG9_INVITE_CODE) {
     const inv = (await getDoc(doc(db, 'invites', env.NONG9_INVITE_CODE.toUpperCase()))).data();
     if (!inv) throw new Error('the invite code in NONG9_INVITE_CODE does not work');
-    const crew = inv.crewId;
-    const snaps = await getDocs(query(collection(db, `crews/${crew}/aiJobs`), where('state', 'in', ['queued', 'waiting', 'running'])));
-    console.log(`${snaps.size} AI job(s) open`);
-    let n = 0;
-    for (const s of snaps.docs) {
-      n++;
-      const j = s.data();
-      if (dryRun) {
-        console.log(`  job ${n}: ${j.state} at ${j.step || 'roster'}${j.retryAt ? ` (retry ${j.retryAt})` : ''}`);
-        continue;
-      }
-      const job = await claim(s.ref);
-      if (!job) {
-        console.log(`  job ${n}: not due yet`);
-        continue;
-      }
-      console.log(`  job ${n}:`);
-      await runJob(crew, s.ref, job);
+    return [inv.crewId];
+  }
+  return Object.keys((await getDoc(doc(db, 'users', uid))).data()?.crews || {});
+}
+
+(async () => {
+  const { user } = await signInWithEmailAndPassword(auth, email, env.NONG9_STATS_PASSWORD);
+  try {
+    for (const crew of await crewIds(user.uid)) {
+      await runCrew(crew);
     }
   } finally {
     await signOut(auth);
@@ -181,3 +174,24 @@ async function runJob(crew, ref, job) {
   console.error('AI worker failed:', e.code || e.message);
   process.exit(1);
 });
+
+async function runCrew(crew) {
+  const snaps = await getDocs(query(collection(db, `crews/${crew}/aiJobs`), where('state', 'in', ['queued', 'waiting', 'running'])));
+  console.log(`${snaps.size} AI job(s) open`);
+  let n = 0;
+  for (const s of snaps.docs) {
+    n++;
+    const j = s.data();
+    if (dryRun) {
+      console.log(`  job ${n}: ${j.state} at ${j.step || 'roster'}${j.retryAt ? ` (retry ${j.retryAt})` : ''}`);
+      continue;
+    }
+    const job = await claim(s.ref);
+    if (!job) {
+      console.log(`  job ${n}: not due yet`);
+      continue;
+    }
+    console.log(`  job ${n}:`);
+    await runJob(crew, s.ref, job);
+  }
+}

@@ -1,7 +1,7 @@
 # Runs "Make stats with AI" jobs every 10 minutes: the free-plan stand-in for a Cloud Function.
-# It needs four repository secrets: GEMINI_API_KEY, NONG9_STATS_LOGIN, NONG9_STATS_PASSWORD and
-# NONG9_INVITE_CODE. Without them it does nothing. The logs show only counts and step names,
-# because workflow logs in a public repository are public.
+# It needs three repository secrets: GEMINI_API_KEY, NONG9_STATS_LOGIN and NONG9_STATS_PASSWORD (a
+# scorekeeper login; the worker serves the crews that login is in). Without them it does nothing. The
+# logs show only counts and step names, because workflow logs in a public repository are public.
 name: AI stats worker
 
 on:
@@ -35,6 +35,5 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           NONG9_STATS_LOGIN: ${{ secrets.NONG9_STATS_LOGIN }}
           NONG9_STATS_PASSWORD: ${{ secrets.NONG9_STATS_PASSWORD }}
-          NONG9_INVITE_CODE: ${{ secrets.NONG9_INVITE_CODE }}
           NODE_PATH: tool/rules-test/node_modules
         run: node worker/run_ai_jobs.cjs
