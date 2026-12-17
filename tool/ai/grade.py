@@ -18,8 +18,9 @@ def secs(t):
 
 
 def team_key(label):
-    """'white / light grey' -> 'white': Gemini words shirt colours its own way."""
-    return label.replace('/', ' ').split()[0].lower() if label else ''
+    """'white / light grey' -> 'white', 'dark (black...)' -> 'black': Gemini words shirt colours its own way."""
+    word = label.replace('/', ' ').replace('(', ' ').split()[0].lower() if label else ''
+    return {'dark': 'black', 'light': 'white', 'grey': 'gray'}.get(word, word)
 
 
 def gemini_baskets(events, names):
@@ -80,10 +81,16 @@ def grade(truth, names, plays_path, window=5, verbose=True):
 
 
 def main():
-    truth = json.loads(pathlib.Path(sys.argv[1]).read_text())
-    names = json.loads(pathlib.Path(sys.argv[2]).read_text())
-    for p in sys.argv[3:]:
-        grade(truth, names, p)
+    args = sys.argv[1:]
+    window = 5
+    if '--window' in args:  # wider for live scoresheets: taps land a few seconds after the basket
+        i = args.index('--window')
+        window = float(args[i + 1])
+        del args[i:i + 2]
+    truth = json.loads(pathlib.Path(args[0]).read_text())
+    names = json.loads(pathlib.Path(args[1]).read_text())
+    for p in args[2:]:
+        grade(truth, names, p, window=window)
 
 
 if __name__ == '__main__':

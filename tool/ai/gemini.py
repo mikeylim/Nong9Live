@@ -64,6 +64,11 @@ def generate(parts: list, model: str, json_out: bool = True, high_res: bool = Fa
                 time.sleep(10 * 2**attempt)  # busy or rate-limited: back off and retry
                 continue
             raise SystemExit(f'Gemini error {e.code}: {e.read().decode()[:600]}')
+        except (TimeoutError, urllib.error.URLError) as e:
+            if attempt < 5:  # a hung or dropped connection: try again
+                time.sleep(10 * 2**attempt)
+                continue
+            raise SystemExit(f'Gemini did not answer: {e}')
     parts_out = res['candidates'][0]['content']['parts']
     text = ''.join(p.get('text', '') for p in parts_out if not p.get('thought'))
     usage = res.get('usageMetadata', {})
