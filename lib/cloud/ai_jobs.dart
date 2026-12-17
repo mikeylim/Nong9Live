@@ -1,0 +1,88 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/widgets.dart';
+import 'package:provider/provider.dart';
+
+import '../app.dart';
+
+/// "Make stats with AI": the app asks for a job, a Cloud Function
+/// (functions/main.py) watches the game's video in steps and writes an AI
+/// draft into the game for a scorekeeper to review.
+enum AiJobState { queued, running, waiting, done, failed }
+
+@immutable
+class AiJob {
+  const AiJob({required this.gameId, required this.state, required this.step, this.message, this.retryAt});
+
+  final String gameId;
+  final AiJobState state;
+
+  /// roster, plays, recheck, draft (then done).
+  final String step;
+
+  /// From the server: why it's waiting or what went wrong.
+  final String? message;
+
+  /// When a waiting job tries again.
+  final DateTime? retryAt;
+
+  static const steps = ['roster', 'plays', 'recheck', 'draft'];
+
+  bool get working => state == AiJobState.queued || state == AiJobState.running || state == AiJobState.waiting;
+  int get stepNumber => (steps.indexOf(step) + 1).clamp(1, steps.length);
+
+  String get stepLabel => switch (step) {
+    'roster' => 'Getting to know the players',
+    'plays' => 'Watching the game',
+    'recheck' => 'Checking each basket up close',
+    'draft' => 'Writing the draft',
+    _ => 'Finishing',
+  };
+
+  factory AiJob.fromJson(String gameId, Map<String, dynamic> j) => AiJob(
+    gameId: gameId,
+    state: AiJobState.values.where((s) => s.name == j['state']).firstOrNull ?? AiJobState.queued,
+    step: j['step'] as String? ?? 'roster',
+    message: j['message'] as String?,
+    retryAt: DateTime.tryParse(j['retryAt'] as String? ?? '')?.toLocal(),
+  );
+}
+
+/// Where AI jobs live (Firestore in the app; a fake in tests).
+abstract class AiJobBackend {
+  Stream<AiJob?> watch(String gameId);
+
+  /// Asks for stats from the game's video (again, if a job failed).
+  Future<void> request(String gameId, {required String videoId});
+}
+
+class FirestoreAiJobs implements AiJobBackend {
+  FirestoreAiJobs(this.db, this.crewId);
+  final FirebaseFirestore db;
+  final String crewId;
+
+  DocumentReference<Map<String, dynamic>> _doc(String gameId) =>
+      db.collection('crews').doc(crewId).collection('aiJobs').doc(gameId);
+
+  @override
+  Stream<AiJob?> watch(String gameId) =>
+      _doc(gameId).snapshots().map((s) => s.exists ? AiJob.fromJson(gameId, s.data()!) : null);
+
+  @override
+  Future<void> request(String gameId, {required String videoId}) => _doc(gameId).set({
+    'gameId': gameId,
+    'videoId': videoId,
+    'state': 'queued',
+    'step': 'roster',
+    'requestedAt': FieldValue.serverTimestamp(),
+  });
+}
+
+/// The crew's AI jobs, or null when there's no cloud crew (the AI runs on
+/// the server). Tests can provide an [AiJobBackend] directly.
+AiJobBackend? aiJobsOf(BuildContext context) {
+  try {
+    return Provider.of<AiJobBackend>(context, listen: false);
+  } on ProviderNotFoundException {
+    return maybeSession(context, listen: false)?.aiJobs;
+  }
+}

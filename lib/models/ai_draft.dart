@@ -4,19 +4,67 @@ enum DraftState { pending, accepted, rejected }
 
 /// What the AI first said about a basket, kept to measure how often it's right.
 class DraftGuess {
-  const DraftGuess({required this.team, required this.type, this.playerId, this.assistId});
+  const DraftGuess({required this.team, required this.type, this.playerId, this.assistId, this.code, this.assistCode});
   final int team;
   final EventType type;
   final String? playerId;
   final String? assistId;
 
-  Map<String, dynamic> toJson() => {'team': team, 'type': type.name, 'playerId': playerId, 'assistId': assistId};
+  /// The AI's code for the scorer / passer (e.g. BLACK-2), when it named
+  /// players by code; a person matches codes to players in the review.
+  final String? code;
+  final String? assistCode;
+
+  Map<String, dynamic> toJson() => {
+    'team': team,
+    'type': type.name,
+    'playerId': playerId,
+    'assistId': assistId,
+    if (code != null) 'code': code,
+    if (assistCode != null) 'assistCode': assistCode,
+  };
 
   factory DraftGuess.fromJson(Map<String, dynamic> j) => DraftGuess(
     team: (j['team'] as num?)?.toInt() ?? 0,
     type: EventType.values.where((t) => t.name == j['type']).firstOrNull ?? EventType.insideMade,
     playerId: j['playerId'] as String?,
     assistId: j['assistId'] as String?,
+    code: j['code'] as String?,
+    assistCode: j['assistCode'] as String?,
+  );
+}
+
+/// A player as the AI saw them, under a code (e.g. WHITE-3), until a person
+/// says who it is (or check-in photos already did).
+class DraftPerson {
+  DraftPerson({required this.code, required this.team, this.description, this.clearSec, this.playerId});
+
+  final String code;
+
+  /// 0 or 1: the side they played on.
+  final int team;
+
+  /// What the AI saw: clothes, shoes, height...
+  final String? description;
+
+  /// A moment in the video where they're easy to see.
+  final double? clearSec;
+  String? playerId;
+
+  Map<String, dynamic> toJson() => {
+    'code': code,
+    'team': team,
+    'description': description,
+    'clearSec': clearSec,
+    'playerId': playerId,
+  };
+
+  factory DraftPerson.fromJson(Map<String, dynamic> j) => DraftPerson(
+    code: j['code'] as String? ?? '?',
+    team: (j['team'] as num?)?.toInt() ?? 0,
+    description: j['description'] as String?,
+    clearSec: (j['clearSec'] as num?)?.toDouble(),
+    playerId: j['playerId'] as String?,
   );
 }
 
@@ -30,6 +78,8 @@ class DraftPlay {
     required this.videoSec,
     this.playerId,
     this.assistId,
+    this.code,
+    this.assistCode,
     this.confidence = 'medium',
     this.note,
     this.offCamera = false,
@@ -51,6 +101,10 @@ class DraftPlay {
   String? playerId;
   String? assistId;
 
+  /// The AI's codes for scorer and passer (see [DraftPerson]).
+  final String? code;
+  final String? assistCode;
+
   /// The AI's confidence: high, medium or low.
   String confidence;
 
@@ -70,12 +124,6 @@ class DraftPlay {
   bool get addedByHand => ai == null;
   bool get needsLook => confidence != 'high' || offCamera || playerId == null;
 
-  /// The reviewer changed the AI's answer.
-  bool get changed {
-    final g = ai;
-    return g != null && (g.team != team || g.type != type || g.playerId != playerId || g.assistId != assistId);
-  }
-
   Map<String, dynamic> toJson() => {
     'id': id,
     'team': team,
@@ -83,6 +131,8 @@ class DraftPlay {
     'videoSec': videoSec,
     'playerId': playerId,
     'assistId': assistId,
+    if (code != null) 'code': code,
+    if (assistCode != null) 'assistCode': assistCode,
     'confidence': confidence,
     'note': note,
     if (offCamera) 'offCamera': true,
@@ -98,6 +148,8 @@ class DraftPlay {
     videoSec: (j['videoSec'] as num?)?.toDouble() ?? 0,
     playerId: j['playerId'] as String?,
     assistId: j['assistId'] as String?,
+    code: j['code'] as String?,
+    assistCode: j['assistCode'] as String?,
     confidence: j['confidence'] as String? ?? 'medium',
     note: j['note'] as String?,
     offCamera: j['offCamera'] as bool? ?? false,
@@ -155,10 +207,12 @@ class AiDraft {
     DateTime? createdAt,
     List<DraftPlay>? plays,
     List<DraftGap>? gaps,
+    List<DraftPerson>? roster,
     this.reviewedAt,
   }) : createdAt = createdAt ?? DateTime.now(),
        plays = plays ?? <DraftPlay>[],
-       gaps = gaps ?? <DraftGap>[];
+       gaps = gaps ?? <DraftGap>[],
+       roster = roster ?? <DraftPerson>[];
 
   /// The [VideoLink.id] (in the game's videos) the draft was made from.
   final String videoId;
@@ -166,16 +220,36 @@ class AiDraft {
   final DateTime createdAt;
   final List<DraftPlay> plays;
   final List<DraftGap> gaps;
+
+  /// The players under the AI's codes (empty for drafts that already name
+  /// players).
+  final List<DraftPerson> roster;
   DateTime? reviewedAt;
 
   int get pending => plays.where((p) => p.state == DraftState.pending).length;
   int get openGaps => gaps.where((g) => !g.resolved).length;
+
+  /// Codes nobody has said "that's …" to yet.
+  List<DraftPerson> get unmatched => roster.where((r) => r.playerId == null).toList();
   bool get readyToFinish => pending == 0 && openGaps == 0;
+
+  /// The player behind an AI code, once matched.
+  String? playerOf(String? code) => code == null ? null : roster.where((r) => r.code == code).firstOrNull?.playerId;
+
+  /// The reviewer changed the AI's answer for [p] (matching a code to a
+  /// player isn't a change: it's what the AI meant).
+  bool isChanged(DraftPlay p) {
+    final g = p.ai;
+    if (g == null) return false;
+    final scorer = g.playerId ?? playerOf(g.code);
+    final assist = g.assistId ?? playerOf(g.assistCode);
+    return g.team != p.team || g.type != p.type || scorer != p.playerId || assist != p.assistId;
+  }
 
   /// How the AI did, once reviewed.
   ({int right, int fixed, int wrong, int missed}) get score => (
-    right: plays.where((p) => !p.addedByHand && p.state == DraftState.accepted && !p.changed).length,
-    fixed: plays.where((p) => !p.addedByHand && p.state == DraftState.accepted && p.changed).length,
+    right: plays.where((p) => !p.addedByHand && p.state == DraftState.accepted && !isChanged(p)).length,
+    fixed: plays.where((p) => !p.addedByHand && p.state == DraftState.accepted && isChanged(p)).length,
     wrong: plays.where((p) => !p.addedByHand && p.state == DraftState.rejected).length,
     missed: plays.where((p) => p.addedByHand && p.state == DraftState.accepted).length,
   );
@@ -186,6 +260,7 @@ class AiDraft {
     'createdAt': createdAt.toIso8601String(),
     'plays': plays.map((p) => p.toJson()).toList(),
     'gaps': gaps.map((g) => g.toJson()).toList(),
+    if (roster.isNotEmpty) 'roster': roster.map((r) => r.toJson()).toList(),
     'reviewedAt': reviewedAt?.toIso8601String(),
   };
 
@@ -195,6 +270,9 @@ class AiDraft {
     createdAt: DateTime.tryParse(j['createdAt'] as String? ?? ''),
     plays: ((j['plays'] as List?) ?? []).map((p) => DraftPlay.fromJson((p as Map).cast<String, dynamic>())).toList(),
     gaps: ((j['gaps'] as List?) ?? []).map((g) => DraftGap.fromJson((g as Map).cast<String, dynamic>())).toList(),
+    roster: ((j['roster'] as List?) ?? [])
+        .map((r) => DraftPerson.fromJson((r as Map).cast<String, dynamic>()))
+        .toList(),
     reviewedAt: DateTime.tryParse(j['reviewedAt'] as String? ?? ''),
   );
 }

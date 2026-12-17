@@ -1,0 +1,319 @@
+"""The AI stats pipeline: prompts, parsing and the draft, with no Firebase or network code.
+
+A job runs in steps, one Cloud Function run each (a run must finish within 9 minutes):
+
+  roster   who's who: from check-in photos (players known) or from the video (codes only)
+  plays    the play-by-play of the whole video
+  recheck  a close look at each basket: did it really go in, who shot, who passed
+  draft    the AI draft a scorekeeper reviews in the app
+
+Player names never reach Gemini, and this code never even reads them: Gemini sees codes such as
+BLACK-2, and check-in photos labelled with those codes.
+"""
+from __future__ import annotations
+
+import json
+import re
+import uuid
+
+MODEL = 'gemini-4-hydrogen'
+CLIPS_PER_REQUEST = 8  # close-up clips sent together in one re-check request
+
+MADE = ('insideMade', 'outsideMade', 'ftMade')
+MISS_OF = {'insideMade': 'insideMiss', 'outsideMade': 'outsideMiss', 'ftMade': 'ftMiss'}
+TYPES = ['insideMade', 'insideMiss', 'outsideMade', 'outsideMiss', 'ftMade', 'ftMiss',
+         'rebound', 'assist', 'steal', 'block', 'turnover', 'foul']
+
+# The app's shirt colours (lib/models/game.dart teamColorPresets).
+SHIRTS = {'white': 0xF1F1F1, 'black': 0x2B2B2B, 'red': 0xE53935, 'blue': 0x1E88E5, 'green': 0x43A047,
+          'yellow': 0xFDD835, 'orange': 0xFF6B1A, 'purple': 0x8E24AA, 'gray': 0x9E9E9E, 'navy': 0x283593}
+
+
+class JobError(Exception):
+    """A problem the scorekeeper can fix (shown in the app as is)."""
+
+
+# ---------------------------------------------------------------- basics
+
+def shirt_name(color_value: int) -> str:
+    """The nearest shirt colour name for a side's colour."""
+    rgb = [(color_value >> s) & 0xFF for s in (16, 8, 0)]
+    return min(SHIRTS, key=lambda k: sum((a - ((SHIRTS[k] >> s) & 0xFF)) ** 2 for a, s in zip(rgb, (16, 8, 0))))
+
+
+def secs(t: str) -> float:
+    """'02:09' or '1:02:09' or '02:09.5' -> seconds."""
+    total = 0.0
+    for part in str(t).split(':'):
+        total = total * 60 + float(part)
+    return total
+
+
+def mmss(s: float) -> str:
+    return f'{int(s // 60):02d}:{int(s % 60):02d}'
+
+
+def youtube_id(url: str) -> str:
+    m = re.search(r'(?:youtu\.be/|v=|/shorts/|/live/)([A-Za-z0-9_-]{11})', url or '')
+    if not m:
+        raise JobError(f"That doesn't look like a YouTube link: {url}")
+    return m.group(1)
+
+
+def parse_json(text: str) -> dict:
+    """Gemini's JSON, with or without a ```json fence."""
+    t = text.strip()
+    if t.startswith('```'):
+        t = re.sub(r'^```(?:json)?\s*|\s*```$', '', t)
+    return json.loads(t)
+
+
+def points_for(rules: dict) -> tuple[int, int]:
+    """(inside, outside) points for the game's scoring."""
+    return (1, 2) if rules.get('scoring') == 'streetball' else (2, 3)
+
+
+def side_shirts(game: dict) -> list[str]:
+    shirts = [shirt_name(int(t.get('colorValue', 0x9E9E9E))) for t in game['teams']]
+    if shirts[0] == shirts[1]:
+        raise JobError('Both teams have the same shirt colour in this game. Set each team\'s shirt in the app '
+                       '(the colour bar on the game) and try again.')
+    return shirts
+
+
+def team_key(label: str) -> str:
+    """Gemini's team label ('black', 'black / dark', 'dark (black...)') -> a shirt name."""
+    word = re.split(r'[\s/(,]+', (label or '').strip().lower())[0] if label else ''
+    return {'dark': 'black', 'light': 'white', 'grey': 'gray'}.get(word, word)
+
+
+# ---------------------------------------------------------------- the rules Gemini gets
+
+def basketball_rules(inside: int, outside: int, to: int | None) -> str:
+    return f"""HOW TO SCORE THIS GAME (read carefully: most mistakes come from calling a miss a make)
+- A basket counts ONLY if you see the ball go DOWN THROUGH the hoop: the net moves and the ball drops out of the
+  bottom of the net. Touching the rim, rolling on it, hitting the backboard or bouncing off is a MISS, even on an
+  easy layup, a tip-in or a putback. Layups are missed often in pickup; never assume a close shot went in.
+- If the rim isn't visible at that moment, decide from what happens next: after a make, play stops for a moment
+  and the ball is taken out or checked; after a miss, players fight for the rebound and play goes on.
+- If you still can't tell, log it as a make with confidence "low" so a person checks it. Never "high" unless
+  you saw the ball go through.
+- Inside the arc = {inside} point{'s' if inside != 1 else ''}, behind the arc = {outside} points (feet behind the
+  line when the ball leaves the hand). Free throws are rare.{f' The game is to {to}.' if to else ''}
+- The players call the score out loud; each call should go up by exactly the basket just scored. Never turn a
+  shot you saw miss into a make to fit a call. The people filming sometimes stop recording or look away, so a
+  basket can be missing from the video (a cut: players suddenly elsewhere, or the ball back at half court).
+  When a call is ahead of the baskets you saw, log the missing basket where the gap is with "off_camera": true,
+  the team the call says scored, the type from the points it added, and player "unknown"."""
+
+
+def roster_text(roster: dict) -> str:
+    lines = []
+    for team in roster['teams']:
+        for p in team['players']:
+            bits = [p.get('height'), p.get('build')]
+            desc = ', '.join(b for b in bits if b and b != 'unknown')
+            for k, label in (('head', 'head'), ('clothing', 'wears'), ('shoes', 'shoes'), ('notes', 'note')):
+                if p.get(k) and p[k] != 'unknown':
+                    desc += f'; {label}: {p[k]}'
+            lines.append(f"- {p['id']} ({team['shirt']} shirt): {desc}")
+    return '\n'.join(lines)
+
+
+def describe_photos_prompt(codes: list[str]) -> str:
+    return f"""These are reference photos of pickup basketball players, taken at the gym on game day and labelled by
+code ({', '.join(codes)}). Later you'll have to spot these players in a distant, moving game video where teams wear
+the same shirt colour and there are no jersey numbers. Teams often swap black and white shirts from game to game,
+so describe the shirt, but rely on everything else.
+
+For each code, describe what will identify them FROM A DISTANCE: relative height and build, hair/head (headband,
+cap...), big facial features only (beard, glasses), shorts or pants colour and length, socks, shoes (colours!),
+sleeves and accessories (knee or arm sleeves, tape), and the shirt.
+
+Return JSON: {{"players": [{{"id": "CODE", "height": "tallest / tall / average / short / shortest", "build": "...",
+"head": "...", "clothing": "...", "shoes": "...", "notes": "the most distinctive thing apart from the shirt, and who
+they could be confused with"}}]}}"""
+
+
+def describe_video_prompt(shirts: list[str], counts: list[int]) -> str:
+    teams = ' and '.join(f'{n} players in {s} shirts (codes {s.upper()}-1 to {s.upper()}-{n})'
+                         for s, n in zip(shirts, counts))
+    return f"""You are watching a recreational pickup basketball game filmed by the players: {teams}.
+There are no jersey numbers. Build a roster so a person can put a name to each code later.
+
+Watch the whole video, then return JSON:
+{{"players": [{{"id": "{shirts[0].upper()}-1", "shirt": "{shirts[0]}", "height": "tallest / tall / average / short / shortest",
+"build": "...", "head": "hair, headband...", "clothing": "shirt, shorts, socks, sleeves", "shoes": "colours",
+"notes": "the single most distinctive thing", "clear_view": "mm:ss when they are clearly visible"}}],
+"camera": "fixed or moving, how much of the court is visible", "game_start": "mm:ss", "game_end": "mm:ss"}}"""
+
+
+def plays_prompt(roster: dict, inside: int, outside: int, to: int | None, photos: bool) -> str:
+    shirts = [t['shirt'] for t in roster['teams']]
+    photo_note = ('\nThe reference photos above were taken at the gym the same day: shorts, shoes, socks, sleeves and '
+                  'accessories match the video, but the shirt may be a different colour. Use them to tell players apart.\n'
+                  if photos else '')
+    return f"""You are the official scorekeeper for a recreational pickup basketball game ({shirts[0]} vs {shirts[1]}).
+
+ROSTER (identify players only by these codes; there are no jersey numbers):
+{roster_text(roster)}
+{photo_note}
+{basketball_rules(inside, outside, to)}
+
+Log EVERY play in order, from tip-off to the final basket. Event types:
+- insideMade / insideMiss: shot inside the arc (layups, tip-ins, putbacks included)
+- outsideMade / outsideMiss: shot from behind the arc
+- ftMade / ftMiss: free throws
+- rebound: whoever secures a missed shot (offensive or defensive)
+- assist: the pass that directly led to a made basket (log it right after the shot)
+- steal, block, turnover (bad pass, lost ball, out of bounds, travel, offensive foul), foul
+Every missed shot that isn't the last play should be followed by a rebound (or a turnover/out of bounds).
+If you can't tell who did something, use player "unknown" but still give the team.
+
+Return JSON:
+{{"events": [{{"t": "mm:ss", "team": "{shirts[0]} or {shirts[1]}", "player": "CODE or unknown",
+  "type": "one of {', '.join(TYPES)}", "off_camera": false, "confidence": "high / medium / low",
+  "what": "very short description"}}],
+ "score_calls_heard": [{{"t": "mm:ss", "call": "what was said"}}],
+ "final_score": {{"{shirts[0]}": 0, "{shirts[1]}": 0}},
+ "notes": "anything that made this hard"}}"""
+
+
+def recheck_prompt(roster: dict, clips: list[dict], inside: int, outside: int) -> str:
+    listing = '\n'.join(f"- Clip {i + 1}: someone shoots about {c['at']:.0f} seconds into the clip "
+                        f"(the play-by-play said {c['team']} {c['type']})" for i, c in enumerate(clips))
+    return f"""The {len(clips)} short clips above are from one pickup basketball game (no jersey numbers; teams by shirt
+colour). In each, someone shoots. It may have gone in or it may have missed: check, don't assume.
+{listing}
+
+ROSTER:
+{roster_text(roster)}
+
+A basket counts ONLY if the ball goes DOWN THROUGH the hoop and the net. Rim, backboard, rolling out or bouncing off is
+a miss, even on a layup. Watch the ball all the way, then what happens next: after a make play stops and the ball is
+taken out; after a miss players fight for the rebound. Inside the arc = {inside}, behind it = {outside}.
+
+For each clip, using only roster codes: did that shot go in, who released it (follow the ball from the last touch), who
+passed directly to the shooter (null if unassisted; a putback has no assist), and 2 or 3.
+
+Return JSON: {{"clips": [{{"clip": 1, "went_in": true, "rim_evidence": "what you saw at the rim and right after",
+"shooter": "CODE or unknown", "shooter_confidence": "high/medium/low", "passer": "CODE or null",
+"passer_confidence": "high/medium/low", "points": {inside}}}]}}"""
+
+
+# ---------------------------------------------------------------- results
+
+def made_shots(events: list[dict]) -> list[int]:
+    return [i for i, e in enumerate(events) if e.get('type') in MADE]
+
+
+def clip_window(t: float) -> tuple[int, int]:
+    """Seconds of video around a shot: 8 before (to see it develop), 6 after (to see what happens next)."""
+    return max(0, int(t) - 8), int(t) + 6
+
+
+def apply_recheck(events: list[dict], answers: dict[int, dict], inside: int, outside: int) -> list[dict]:
+    """The play-by-play with the close-up answers applied: misses logged as makes become misses again,
+    shooter, points and the assist are corrected. [answers] maps event index -> the clip's answer."""
+    out = []
+    skip_assist = False
+    for i, e in enumerate(events):
+        if e.get('type') == 'assist' and skip_assist:
+            skip_assist = False
+            continue  # replaced by the re-checked passer
+        skip_assist = False
+        r = answers.get(i)
+        if r is None:
+            out.append(e)
+            continue
+        skip_assist = True
+        if not r.get('went_in', True):
+            out.append({**e, 'type': MISS_OF.get(e['type'], e['type']), 'confidence': 'high',
+                        'what': r.get('rim_evidence') or 'missed (close-up re-check)', 'rechecked': True})
+            continue
+        typ = e['type'] if e['type'] == 'ftMade' else ('outsideMade' if r.get('points') == outside else 'insideMade')
+        shooter = r.get('shooter') or e.get('player', 'unknown')
+        out.append({**e, 'type': typ, 'player': shooter, 'confidence': r.get('shooter_confidence', e.get('confidence')),
+                    'what': e.get('what'), 'rechecked': True})
+        if r.get('passer') and r['passer'] not in ('null', 'unknown', shooter):
+            out.append({'t': e['t'], 'team': e['team'], 'player': r['passer'], 'type': 'assist',
+                        'confidence': r.get('passer_confidence', 'medium'), 'what': 'assist (close-up re-check)'})
+    return out
+
+
+WORDS = {w: i for i, w in enumerate(
+    'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen '
+    'seventeen eighteen nineteen twenty twenty-one'.split())}
+
+
+def called_score(call: str) -> list[int] | None:
+    """'Five-two', '5-2' or 'twenty-one, nine' -> the two numbers; None if the call has no score."""
+    text = (call or '').lower().replace('twenty-one', '21')
+    nums = [int(x) if x.isdigit() else WORDS[x] for x in re.findall(r'\d+|[a-z]+', text) if x.isdigit() or x in WORDS]
+    return nums[:2] if len(nums) >= 2 else None
+
+
+def score_gaps(events: list[dict], calls: list[dict], inside: int, outside: int) -> list[dict]:
+    """Where the players' score calls get ahead of the logged baskets: usually a basket cut from the video."""
+    pts = {'insideMade': inside, 'outsideMade': outside, 'ftMade': 1}
+    gaps, short, last_ok = [], 0, '00:00'
+    for c in calls or []:
+        called = called_score(c.get('call', ''))
+        if not called:
+            continue
+        score = {}
+        for e in events:
+            if secs(e['t']) <= secs(c['t']) and e.get('type') in pts:
+                score[e['team']] = score.get(e['team'], 0) + pts[e['type']]
+        have = (sorted(score.values(), reverse=True) + [0, 0])[:2]
+        gap = sum(called) - sum(have)
+        if gap > short:
+            gaps.append({'from': last_ok, 'to': c['t'], 'points': gap - short, 'call': c.get('call')})
+            short = gap
+        if gap == short:
+            last_ok = c['t']
+    return gaps
+
+
+def build_draft(*, video_link_id: str, roster: dict, events: list[dict], gaps: list[dict], shirts: list[str],
+                created_at: str, model: str = MODEL) -> dict:
+    """The aiDraft field of a game, in the app's format (lib/models/ai_draft.dart)."""
+    side = {s: i for i, s in enumerate(shirts)}
+    known = roster.get('known', {})  # code -> playerId (from check-in photos)
+    people = []
+    for t in roster['teams']:
+        for p in t['players']:
+            desc = '; '.join(x for x in (p.get('clothing'), p.get('shoes'), p.get('head'), p.get('notes'))
+                             if x and x != 'unknown')
+            clear = p.get('clear_view')
+            people.append({'code': p['id'], 'team': side.get(team_key(t['shirt']), 0), 'description': desc or None,
+                           'clearSec': secs(clear) if clear else None, 'playerId': known.get(p['id'])})
+    codes = {p['code'] for p in people}
+
+    def code(x):
+        return x if x in codes else None
+
+    plays = []
+    for i, e in enumerate(events):
+        if e.get('type') not in MADE:
+            continue
+        team = side.get(team_key(e.get('team')))
+        if team is None:
+            continue  # a team the game doesn't have: dropped rather than guessed
+        nxt = events[i + 1] if i + 1 < len(events) else None
+        assist = code(nxt['player']) if nxt and nxt.get('type') == 'assist' else None
+        guess = {'team': team, 'type': e['type'], 'code': code(e.get('player')), 'assistCode': assist,
+                 'playerId': known.get(e.get('player')), 'assistId': known.get(assist) if assist else None}
+        plays.append({'id': str(uuid.uuid4()), **guess, 'videoSec': secs(e['t']),
+                      'confidence': e.get('confidence') or 'medium', 'note': e.get('what'),
+                      **({'offCamera': True} if e.get('off_camera') else {}), 'state': 'pending', 'ai': dict(guess)})
+    return {
+        'videoId': video_link_id,
+        'model': model,
+        'createdAt': created_at,
+        'plays': plays,
+        'gaps': [{'id': str(uuid.uuid4()), 'fromSec': secs(g['from']), 'toSec': secs(g['to']), 'points': g['points'],
+                  'call': g.get('call')} for g in gaps],
+        'roster': people,
+        'reviewedAt': None,
+    }

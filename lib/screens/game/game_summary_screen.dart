@@ -18,6 +18,8 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/game_widgets.dart';
 import '../players/player_detail_screen.dart';
+import '../../cloud/ai_jobs.dart';
+import '../review/ai_stats_card.dart';
 import '../review/draft_review_screen.dart';
 import '../video/video_screen.dart';
 import '../video/video_widgets.dart';
@@ -343,6 +345,8 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
             children: [
+              if (aiJobsOf(context) case final jobs? when AiStatsCard.fits(g, store))
+                AiStatsCard(game: g, jobs: jobs, store: store),
               if (g.aiDraft != null) _aiDraftCard(store, g),
               _FinalBoard(box: box, dayLabel: day == null ? null : formatDay(day.date)),
               if (mvp != null) ...[

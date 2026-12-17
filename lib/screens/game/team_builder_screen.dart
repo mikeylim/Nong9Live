@@ -12,6 +12,9 @@ import '../../models/team.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/game_widgets.dart';
+import '../../cloud/ai_jobs.dart';
+import '../video/video_widgets.dart';
+import 'game_summary_screen.dart';
 import 'live_game_screen.dart';
 
 /// Pick teams + rules for the next game, then tip off.
@@ -298,6 +301,29 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
     if (n != null && mounted) setState(() => _number = n);
   }
 
+  /// A game nobody scored live: make it from its video, and let the AI draft
+  /// the stats (on the game's page).
+  Future<void> _fromVideo() async {
+    if (_teams.any((t) => t.playerIds.isEmpty)) {
+      toast(context, 'Pick who played on each team first, so the AI knows who to look for.');
+      return;
+    }
+    final link = await promptVideoLink(context, titleHint: 'Title (optional)');
+    if (link == null || !mounted) return;
+    final store = _store;
+    final game = store.createGame(
+      gameDayId: widget.dayId,
+      teams: _teams.map((t) => t.copy()).toList(),
+      rules: _rules.copy(),
+      number: _gameNumber,
+    );
+    game
+      ..status = GameStatus.draft
+      ..videos.add(link);
+    store.saveGame(game);
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => GameSummaryScreen(gameId: game.id)));
+  }
+
   void _start() {
     final store = _store;
     final game = store.createGame(
@@ -456,14 +482,26 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: FilledButton.icon(
-            icon: const Icon(Icons.sports_rounded),
-            label: Text(
-              _teams.every((t) => t.playerIds.isEmpty)
-                  ? 'Tip off (team score only)'
-                  : 'Tip off · ${_teams[0].playerIds.length} vs ${_teams[1].playerIds.length}',
-            ),
-            onPressed: _start,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FilledButton.icon(
+                icon: const Icon(Icons.sports_rounded),
+                label: Text(
+                  _teams.every((t) => t.playerIds.isEmpty)
+                      ? 'Tip off (team score only)'
+                      : 'Tip off · ${_teams[0].playerIds.length} vs ${_teams[1].playerIds.length}',
+                ),
+                onPressed: _start,
+              ),
+              if (aiJobsOf(context) != null)
+                TextButton.icon(
+                  icon: const Icon(Icons.smart_display_rounded),
+                  label: const Text('Played already? Add it from its video'),
+                  onPressed: _fromVideo,
+                ),
+            ],
           ),
         ),
       ),

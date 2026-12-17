@@ -8,6 +8,7 @@ import 'package:hive_ce/hive.dart';
 
 import '../data/app_store.dart';
 import '../data/backup_service.dart';
+import 'ai_jobs.dart';
 import 'checkins.dart';
 import 'cloud_service.dart';
 import 'cloud_sync.dart';
@@ -44,6 +45,9 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Game-day photos for the AI (crew mode only; admins and scorekeepers).
   CheckinService? checkins;
+
+  /// "Make stats with AI" requests for this crew (cloud crews only).
+  AiJobBackend? aiJobs;
 
   /// Invite code from a link like `.../?join=ABC123` (web).
   String? pendingJoinCode;
@@ -173,6 +177,7 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
     store = s;
     sync = sy;
     checkins = ch;
+    aiJobs = FirestoreAiJobs(FirebaseFirestore.instance, c.id);
     crew = c;
     stage = SessionStage.ready;
     pendingJoinCode = null;
@@ -227,6 +232,7 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
     final oldSync = sync;
     sync = null;
     checkins = null;
+    aiJobs = null;
     crew = null;
     role = null;
     // The old store isn't disposed: widgets may still be detaching from it

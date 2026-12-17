@@ -9,6 +9,7 @@ rules_version = '2';
 // crews/{crewId}/private/invite  the current invite code (admins only)
 // crews/{crewId}/{players|gameDays|games|photos|teams}/{id}   the crew's data
 // crews/{crewId}/{checkins|checkinPhotos}/{id}         game-day photos for the AI (admins, scorekeepers)
+// crews/{crewId}/aiJobs/{gameId}                       "Make stats with AI" requests (the server does the rest)
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
@@ -98,6 +99,16 @@ service cloud.firestore {
       match /teams/{id} {
         allow read: if isMember(crewId);
         allow write: if canEdit(crewId);
+      }
+      // The app can only ask for a job (or ask again); the Cloud Function moves it along with
+      // admin rights, which these rules don't apply to.
+      match /aiJobs/{gameId} {
+        allow read: if isMember(crewId);
+        allow create, update: if canEdit(crewId)
+          && request.resource.data.state == 'queued'
+          && request.resource.data.step == 'roster'
+          && request.resource.data.gameId == gameId;
+        allow delete: if canEdit(crewId);
       }
       // Game-day check-in photos for the AI: admins and scorekeepers only.
       // The list doc carries a small thumbnail; the photo itself is separate.

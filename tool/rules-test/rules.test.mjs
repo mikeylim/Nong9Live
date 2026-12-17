@@ -78,6 +78,18 @@ describe('set teams', () => {
   });
 });
 
+describe('AI jobs', () => {
+  test('scorekeepers can ask for AI stats; members can only watch; the app cannot fake progress', async () => {
+    const job = { gameId: 'g1', videoId: 'v1', state: 'queued', step: 'roster' };
+    await assertSucceeds(setDoc(doc(as('scorer'), `crews/${CREW}/aiJobs/g1`), job));
+    await assertSucceeds(getDoc(doc(as('member'), `crews/${CREW}/aiJobs/g1`)));
+    await assertFails(setDoc(doc(as('member'), `crews/${CREW}/aiJobs/g2`), { ...job, gameId: 'g2' }));
+    await assertFails(updateDoc(doc(as('scorer'), `crews/${CREW}/aiJobs/g1`), { state: 'done' }));
+    await assertFails(setDoc(doc(as('scorer'), `crews/${CREW}/aiJobs/g3`), { ...job, gameId: 'other' }));
+    await assertFails(getDoc(doc(as('stranger'), `crews/${CREW}/aiJobs/g1`)));
+  });
+});
+
 describe('joining with an invite', () => {
   test('anyone signed in can look up a code, but not list codes', async () => {
     await assertSucceeds(getDoc(doc(as('newbie'), 'invites', CODE)));

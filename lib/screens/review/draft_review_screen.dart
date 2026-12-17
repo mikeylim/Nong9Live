@@ -229,6 +229,7 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
                     ),
                   ),
                 ),
+                if (draft.roster.isNotEmpty) _whosWho(review, cs),
                 for (final gap in gaps) _gapCard(review, gap, cs),
                 for (final p in draft.plays) _playCard(review, p, cs),
               ],
@@ -250,7 +251,9 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: draft.pending > 0
+                child: draft.unmatched.isNotEmpty && draft.pending > 0
+                    ? const FilledButton(onPressed: null, child: Text('Match the players first'))
+                    : draft.pending > 0
                     ? FilledButton.tonal(
                         onPressed: () async {
                           final ok = await confirm(
@@ -271,6 +274,67 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// Who's who: put a name to each player the AI only knows by a code.
+  Widget _whosWho(DraftReview review, ColorScheme cs) {
+    final draft = review.draft;
+    final g = review.game;
+    final store = review.store;
+    final left = draft.unmatched.length;
+    return Card(
+      color: left > 0 ? AppColors.orange.withValues(alpha: 0.10) : null,
+      child: ExpansionTile(
+        initiallyExpanded: left > 0,
+        shape: const Border(),
+        title: Text(
+          left > 0 ? "Who's who · $left of ${draft.roster.length} to match" : "Who's who · all matched",
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        subtitle: left > 0
+            ? const Text('The AI knows players by their look. Tap who each one is; their baskets fill in.')
+            : null,
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        children: [
+          for (final r in draft.roster) ...[
+            const Divider(height: 16),
+            Row(
+              children: [
+                TeamSwatch(color: g.teams[r.team.clamp(0, 1)].color, size: 14),
+                const SizedBox(width: 8),
+                Text(r.code, style: const TextStyle(fontWeight: FontWeight.w800)),
+                const Spacer(),
+                if (_yt != null && r.clearSec != null)
+                  TextButton.icon(
+                    icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                    label: Text(formatVideoTime(r.clearSec!.floor())),
+                    onPressed: () => _watch(r.clearSec! + _leadIn),
+                  ),
+              ],
+            ),
+            if (r.description != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(r.description!, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
+              ),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final id in g.teams[r.team.clamp(0, 1)].playerIds)
+                  if (store.player(id) case final p?)
+                    ChoiceChip(
+                      avatar: PlayerAvatar(player: p, size: 22),
+                      label: Text(p.displayName),
+                      selected: r.playerId == p.id,
+                      onSelected: (on) => review.match(r.code, on ? p.id : null),
+                    ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -366,7 +430,7 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${scorer?.displayName ?? 'Not sure who'} · $pts${p.type == EventType.ftMade ? ' FT' : ' pts'}',
+                      '${scorer?.displayName ?? p.code ?? 'Not sure who'} · $pts${p.type == EventType.ftMade ? ' FT' : ' pts'}',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 15,
@@ -374,7 +438,13 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
                       ),
                     ),
                     Text(
-                      [side.name, if (assist != null) 'assist ${assist.displayName}'].join(' · '),
+                      [
+                        side.name,
+                        if (assist != null)
+                          'assist ${assist.displayName}'
+                        else if (p.assistCode != null)
+                          'assist ${p.assistCode}',
+                      ].join(' · '),
                       style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
                     ),
                     Wrap(
@@ -384,7 +454,8 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
                         if (p.state == DraftState.pending && p.needsLook)
                           Pill(p.offCamera ? 'not in video' : 'check this', color: AppColors.orange),
                         if (p.addedByHand) Pill('added', color: cs.primary),
-                        if (p.changed && p.state == DraftState.accepted) Pill('fixed', color: cs.primary),
+                        if (review.draft.isChanged(p) && p.state == DraftState.accepted)
+                          Pill('fixed', color: cs.primary),
                       ],
                     ),
                     if (p.note != null && p.state == DraftState.pending)

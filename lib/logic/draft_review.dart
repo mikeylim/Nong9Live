@@ -115,6 +115,23 @@ class DraftReview {
     return p;
   }
 
+  /// "That's …": which player an AI code is (null to undo). Unchecked baskets
+  /// scored or assisted under that code get the player. A player is one code.
+  void match(String code, String? playerId) => store.batch(() {
+    for (final r in draft.roster) {
+      if (r.code == code) {
+        r.playerId = playerId;
+      } else if (playerId != null && r.playerId == playerId) {
+        r.playerId = null;
+      }
+    }
+    for (final p in draft.plays.where((p) => p.state == DraftState.pending)) {
+      if (p.code != null) p.playerId = draft.playerOf(p.code);
+      if (p.assistCode != null) p.assistId = draft.playerOf(p.assistCode);
+    }
+    store.saveGame(game);
+  });
+
   /// A warning that's been dealt with (or doesn't matter).
   void resolve(DraftGap g) {
     g.resolved = true;
