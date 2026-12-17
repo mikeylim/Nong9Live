@@ -17,6 +17,9 @@ import '../video/video_widgets.dart';
 import 'game_summary_screen.dart';
 import 'live_game_screen.dart';
 
+/// Players per side unless fewer people are here: 5 on 5.
+const defaultTeamSize = 5;
+
 /// Pick teams + rules for the next game, then tip off.
 class TeamBuilderScreen extends StatefulWidget {
   const TeamBuilderScreen({super.key, required this.dayId, this.initialTeams, this.lockFirstTeam = false});
@@ -71,13 +74,9 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
       ];
     }
     _rules = (_previous?.rules ?? store.settings.defaultRules).copy();
-    final setSize = _teams.map((t) => t.playerIds.length).fold<int>(0, max);
-    final prevSize = _previous?.teams.map((t) => t.playerIds.length).fold<int>(0, max) ?? 0;
-    _size = matchup != null && setSize > 0
-        ? setSize
-        : prevSize > 0
-        ? prevSize
-        : (day.attendeeIds.length ~/ 2).clamp(1, 5);
+    // 5 a side (full-court pickup), or fewer when not enough people are here. Set teams with a sub
+    // still bring everyone who's here; this is how many Balance and Random pick.
+    _size = min(defaultTeamSize, max(1, day.attendeeIds.length ~/ 2));
     _locked[0] = widget.lockFirstTeam;
   }
 
@@ -114,7 +113,6 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
       // The team plays in the shirt this side is wearing, not its team color.
       _teams[i] = t.toSide(present: _here)..colorValue = _teams[i].colorValue;
       _teams[1 - i].playerIds.removeWhere(_teams[i].playerIds.contains);
-      _size = max(_size, _teams[i].playerIds.length);
     });
   }
 

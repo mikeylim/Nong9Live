@@ -87,6 +87,34 @@ void main() {
     expect(find.bySemanticsLabel('Youngbin: Team Youngbin'), findsOneWidget);
   });
 
+  testWidgets('players per team defaults to 5, even with teams of 6; fewer when fewer came', (tester) async {
+    phone(tester);
+    late String full, small;
+    await tester.runAsync(() async {
+      store = await freshStore();
+      final ids = [for (var i = 0; i < 12; i++) addPlayer(store, 'P$i').id];
+      store.saveTeam(Team(id: 'a', name: 'Team A', colorValue: 0xFF43A047, playerIds: ids.sublist(0, 6)));
+      store.saveTeam(Team(id: 'b', name: 'Team B', colorValue: 0xFFE53935, playerIds: ids.sublist(6)));
+      full = store.createGameDay(date: DateTime(2026, 12, 15), attendeeIds: ids).id;
+      small = store.createGameDay(date: DateTime(2026, 12, 22), attendeeIds: ids.sublist(0, 6)).id;
+    });
+    Text counter() => tester.widget<Text>(
+      find.descendant(
+        of: find.ancestor(of: find.text('Players per team'), matching: find.byType(Row)).first,
+        matching: find.byWidgetPredicate((w) => w is Text && int.tryParse(w.data ?? '') != null),
+      ),
+    );
+
+    await tester.pumpWidget(host(TeamBuilderScreen(dayId: full)));
+    await frames(tester);
+    expect(counter().data, '5');
+    expect(find.text('Tip off · 6 vs 6'), findsOneWidget, reason: 'each team brings everyone here, sub included');
+
+    await tester.pumpWidget(host(TeamBuilderScreen(key: const ValueKey('small'), dayId: small)));
+    await frames(tester);
+    expect(counter().data, '3');
+  });
+
   testWidgets('teams & subs: names stay readable next to long team names', (tester) async {
     phone(tester);
     late Game g;
