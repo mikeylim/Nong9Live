@@ -91,6 +91,20 @@ final shirtWhite = teamColorPresets[0].$2.toARGB32();
 /// "Black" for a black shirt, etc. ("Team" for a color that isn't a preset).
 String shirtName(int color) => teamColorPresets.where((c) => c.$2.toARGB32() == color).firstOrNull?.$1 ?? 'Team';
 
+/// A side's name without a leading "Team ": "Team Youngbin" -> "Youngbin".
+String sideShortName(TeamSide side) {
+  final short = side.name.replaceFirst(RegExp(r'^team\s+', caseSensitive: false), '').trim();
+  return short.isEmpty ? side.name : short;
+}
+
+/// The letter on a side's button: its shirt ("W", "B") when it plays in a
+/// shirt colour, otherwise its name's first letter (never "T" for "Team ...").
+String sideLetter(TeamSide side) {
+  final shirt = teamColorPresets.where((c) => c.$2.toARGB32() == side.colorValue).firstOrNull?.$1;
+  final word = shirt ?? sideShortName(side);
+  return word.isEmpty ? '?' : word.characters.first.toUpperCase();
+}
+
 class TeamSide {
   TeamSide({required this.name, required this.colorValue, List<String>? playerIds, this.teamId})
       : playerIds = playerIds ?? <String>[];

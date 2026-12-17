@@ -1266,35 +1266,62 @@ class _RosterSheet extends StatelessWidget {
               style: TextStyle(fontFamily: displayFont, fontWeight: FontWeight.w800, fontSize: 24),
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text('Stats already recorded stay with each player.', style: TextStyle(color: Colors.white60)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text(
+              'Stats already recorded stay with each player. '
+              '${[for (final t in g.teams) '${t.name} in ${shirtName(t.colorValue).toLowerCase()}'].join(', ')}.',
+              style: const TextStyle(color: Colors.white60),
+            ),
           ),
           Expanded(
             child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               children: [
+                // Name on its own line, the choice underneath: three long team names next to a
+                // name left the name no room at all.
                 for (final p in players)
-                  ListTile(
-                    leading: PlayerAvatar(player: p, size: 36),
-                    title: Text(p.displayName, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    trailing: SegmentedButton<int>(
-                      showSelectedIcon: false,
-                      segments: [
-                        const ButtonSegment(value: -1, label: Text('Bench')),
-                        for (var t = 0; t < 2; t++)
-                          ButtonSegment(
-                            value: t,
-                            label: Text(g.teams[t].name, overflow: TextOverflow.ellipsis),
-                          ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            PlayerAvatar(player: p, size: 30),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                p.displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        SegmentedButton<int>(
+                          showSelectedIcon: false,
+                          segments: [
+                            const ButtonSegment(value: -1, label: Text('Bench')),
+                            for (var t = 0; t < 2; t++)
+                              ButtonSegment(
+                                value: t,
+                                icon: TeamSwatch(color: g.teams[t].color, size: 14),
+                                label: Text(sideShortName(g.teams[t]), maxLines: 1, overflow: TextOverflow.ellipsis),
+                              ),
+                          ],
+                          selected: {g.teamIndexOf(p.id) ?? -1},
+                          onSelectionChanged: (s) {
+                            for (final t in g.teams) {
+                              t.playerIds.remove(p.id);
+                            }
+                            if (s.first >= 0) g.teams[s.first].playerIds.add(p.id);
+                            store.saveGame(g);
+                          },
+                        ),
                       ],
-                      selected: {g.teamIndexOf(p.id) ?? -1},
-                      onSelectionChanged: (s) {
-                        for (final t in g.teams) {
-                          t.playerIds.remove(p.id);
-                        }
-                        if (s.first >= 0) g.teams[s.first].playerIds.add(p.id);
-                        store.saveGame(g);
-                      },
                     ),
                   ),
               ],

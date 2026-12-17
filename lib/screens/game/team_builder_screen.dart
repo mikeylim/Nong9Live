@@ -380,11 +380,14 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
           const SizedBox(height: 12),
           Row(
             children: [
-              Text(
-                'Players per team',
-                style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurfaceVariant),
+              Expanded(
+                child: Text(
+                  'Players per team',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurfaceVariant),
+                ),
               ),
-              const Spacer(),
               IconButton.filledTonal(
                 onPressed: _size > 1 ? () => setState(() => _size--) : null,
                 icon: const Icon(Icons.remove_rounded),
@@ -591,20 +594,33 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
           if (cur != null) _teams[cur].playerIds.remove(p.id);
           if (!selected) team.playerIds.add(p.id);
         }),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          width: 40,
-          height: 40,
-          margin: const EdgeInsets.only(left: 6),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: selected ? team.color : Colors.transparent,
-            border: Border.all(color: selected ? AppColors.orange : cs.outline, width: selected ? 2.5 : 1.2),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            team.name.characters.first.toUpperCase(),
-            style: TextStyle(fontWeight: FontWeight.w900, color: selected ? team.onColor : cs.onSurfaceVariant),
+        // Each button wears its side's shirt colour (W on white, B on black), faint until picked.
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: '${p.displayName}: ${team.name}',
+          excludeSemantics: true,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            width: 40,
+            height: 40,
+            margin: const EdgeInsets.only(left: 6),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: selected ? team.color : team.color.withValues(alpha: 0.16),
+              border: Border.all(
+                color: selected ? AppColors.orange : visibleTeamColorIn(context, team.color).withValues(alpha: 0.7),
+                width: selected ? 2.5 : 1.5,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              sideLetter(team),
+              style: TextStyle(
+                fontWeight: FontWeight.w900,
+                color: selected ? team.onColor : visibleTeamColorIn(context, team.color),
+              ),
+            ),
           ),
         ),
       );
