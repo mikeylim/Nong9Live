@@ -94,8 +94,10 @@ def basketball_rules(inside: int, outside: int, to: int | None) -> str:
 - A basket counts ONLY if you see the ball go DOWN THROUGH the hoop: the net moves and the ball drops out of the
   bottom of the net. Touching the rim, rolling on it, hitting the backboard or bouncing off is a MISS, even on an
   easy layup, a tip-in or a putback. Layups are missed often in pickup; never assume a close shot went in.
-- If the rim isn't visible at that moment, decide from what happens next: after a make, play stops for a moment
-  and the ball is taken out or checked; after a miss, players fight for the rebound and play goes on.
+- After a made basket the OTHER team gets the ball (they take it out or check it). So what happens next tells you:
+  if the shooting team still has the ball right after (an offensive rebound, a putback), the shot MISSED; if the
+  other team calmly brings the ball up from under the basket, it went in. After a miss, players fight for the
+  rebound and play goes on. Use this whenever the rim isn't clearly visible.
 - If you still can't tell, log it as a make with confidence "low" so a person checks it. Never "high" unless
   you saw the ball go through.
 - Inside the arc = {inside} point{'s' if inside != 1 else ''}, behind the arc = {outside} points (feet behind the
@@ -190,8 +192,9 @@ ROSTER:
 {roster_text(roster)}
 
 A basket counts ONLY if the ball goes DOWN THROUGH the hoop and the net. Rim, backboard, rolling out or bouncing off is
-a miss, even on a layup. Watch the ball all the way, then what happens next: after a make play stops and the ball is
-taken out; after a miss players fight for the rebound. Inside the arc = {inside}, behind it = {outside}.
+a miss, even on a layup. Watch the ball all the way, then what happens next: after a make the OTHER team gets the
+ball and takes it out; if the shooting team keeps the ball (offensive rebound, putback), the shot missed; after a miss
+players fight for the rebound. Inside the arc = {inside}, behind it = {outside}.
 
 For each clip, using only roster codes: did that shot go in, who released it (follow the ball from the last touch), who
 passed directly to the shooter (null if unassisted; a putback has no assist), and 2 or 3.

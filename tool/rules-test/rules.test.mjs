@@ -79,12 +79,14 @@ describe('set teams', () => {
 });
 
 describe('AI jobs', () => {
-  test('scorekeepers can ask for AI stats; members can only watch; the app cannot fake progress', async () => {
+  test('scorekeepers ask for AI stats and the worker (a scorekeeper login) moves them along; members watch', async () => {
     const job = { gameId: 'g1', videoId: 'v1', state: 'queued', step: 'roster' };
     await assertSucceeds(setDoc(doc(as('scorer'), `crews/${CREW}/aiJobs/g1`), job));
     await assertSucceeds(getDoc(doc(as('member'), `crews/${CREW}/aiJobs/g1`)));
+    await assertSucceeds(updateDoc(doc(as('scorer'), `crews/${CREW}/aiJobs/g1`), { state: 'running', step: 'plays' }));
+    await assertFails(setDoc(doc(as('scorer'), `crews/${CREW}/aiJobs/g2`), { ...job, gameId: 'g2', state: 'done' }));
     await assertFails(setDoc(doc(as('member'), `crews/${CREW}/aiJobs/g2`), { ...job, gameId: 'g2' }));
-    await assertFails(updateDoc(doc(as('scorer'), `crews/${CREW}/aiJobs/g1`), { state: 'done' }));
+    await assertFails(updateDoc(doc(as('member'), `crews/${CREW}/aiJobs/g1`), { state: 'done' }));
     await assertFails(setDoc(doc(as('scorer'), `crews/${CREW}/aiJobs/g3`), { ...job, gameId: 'other' }));
     await assertFails(getDoc(doc(as('stranger'), `crews/${CREW}/aiJobs/g1`)));
   });

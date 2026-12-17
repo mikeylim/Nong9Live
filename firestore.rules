@@ -100,14 +100,15 @@ service cloud.firestore {
         allow read: if isMember(crewId);
         allow write: if canEdit(crewId);
       }
-      // The app can only ask for a job (or ask again); the Cloud Function moves it along with
-      // admin rights, which these rules don't apply to.
+      // A new job starts at the beginning. The AI worker (worker/run_ai_jobs.cjs) signs in with the
+      // crew's scorekeeper login and moves it along; members can watch its progress.
       match /aiJobs/{gameId} {
         allow read: if isMember(crewId);
-        allow create, update: if canEdit(crewId)
+        allow create: if canEdit(crewId)
           && request.resource.data.state == 'queued'
           && request.resource.data.step == 'roster'
           && request.resource.data.gameId == gameId;
+        allow update: if canEdit(crewId) && request.resource.data.gameId == gameId;
         allow delete: if canEdit(crewId);
       }
       // Game-day check-in photos for the AI: admins and scorekeepers only.

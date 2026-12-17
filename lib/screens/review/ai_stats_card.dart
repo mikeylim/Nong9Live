@@ -48,7 +48,7 @@ class _AiStatsCardState extends State<AiStatsCard> {
         title: 'Make stats with AI?',
         message:
             'The AI watches this game\'s video and drafts every basket, scorer and assist for a scorekeeper '
-            'to check. It takes about 10–20 minutes; you can close the app. The video has to be public on YouTube.',
+            'to check. It starts within about 10 minutes and takes 10–20; you can close the app. The video has to be public on YouTube.',
         confirmLabel: 'Start',
       );
       if (!ok || !mounted) return;
@@ -119,6 +119,16 @@ class _AiStatsCardState extends State<AiStatsCard> {
         }
         switch (job.state) {
           case AiJobState.queued:
+            return card(
+              title: 'Waiting for the AI to start',
+              body:
+                  'The AI picks this up within about 10 minutes, then takes another 10–20. You can leave this '
+                  'screen; the draft shows up here when it\'s ready.',
+              progress: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: const LinearProgressIndicator(minHeight: 6),
+              ),
+            );
           case AiJobState.running:
             return card(
               title: 'AI is on it · step ${job.stepNumber} of ${AiJob.steps.length}',

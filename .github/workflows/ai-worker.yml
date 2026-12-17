@@ -1,0 +1,40 @@
+# Runs "Make stats with AI" jobs every 10 minutes: the free-plan stand-in for a Cloud Function.
+# It needs four repository secrets: GEMINI_API_KEY, NONG9_STATS_LOGIN, NONG9_STATS_PASSWORD and
+# NONG9_INVITE_CODE. Without them it does nothing. The logs show only counts and step names,
+# because workflow logs in a public repository are public.
+name: AI stats worker
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ai-worker
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install the Firebase client
+        run: npm ci --prefix tool/rules-test --no-audit --no-fund
+      - name: Run open AI jobs
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          NONG9_STATS_LOGIN: ${{ secrets.NONG9_STATS_LOGIN }}
+          NONG9_STATS_PASSWORD: ${{ secrets.NONG9_STATS_PASSWORD }}
+          NONG9_INVITE_CODE: ${{ secrets.NONG9_INVITE_CODE }}
+          NODE_PATH: tool/rules-test/node_modules
+        run: node worker/run_ai_jobs.cjs
