@@ -30,7 +30,8 @@ flutter build apk --release --split-per-abi --target-platform android-arm64
 
 tmp=$(mktemp -d)
 cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$tmp/nong9live.apk"
-git commit -qam "Release $ver"
+git commit -qa -m "chore(release): v$ver" \
+  -m "Bump the app version to $ver (Android build $build) and the version shown in Settings. The arm64 APK is published as GitHub release v$ver."
 git push -q origin main
 gh release create "v$ver" "$tmp/nong9live.apk" --target main --title "Nong9 Live $ver" --notes-file "$notes"
 rm -rf "$tmp"
