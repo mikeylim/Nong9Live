@@ -68,6 +68,8 @@ Log EVERY play in order, from tip-off to the final basket. Event types:
 
 Rules for you:
 - Every missed shot that isn't the last play should be followed by a rebound (or a turnover/out of bounds).
+- A basket counts ONLY if the ball goes down through the net; rim, backboard or rolling out is a miss, even on a
+  layup. After a made basket the OTHER team gets the ball, so if the shooting team keeps it right after, it missed.
 - If the camera misses a play, infer it from what happens next and from score calls, and mark confidence "low".
 - The players film this themselves and sometimes stop recording or point the camera away, so the video can
   SKIP a basket entirely (a cut: players suddenly in different spots, or the ball back at half court). Never

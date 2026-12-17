@@ -64,8 +64,9 @@ def prompt(roster, t_rel):
     return f"""This short clip is from a pickup basketball game (no jersey numbers; teams by shirt colour).
 Someone shoots about {t_rel} seconds into this clip. It may have gone in or it may have missed:
 check, don't assume. Watch the ball all the way to the rim, then what happens next. A make drops
-through the net and the other team takes the ball out from under the basket; a miss bounces off and
-players go for the rebound.
+through the net, and then the OTHER team gets the ball and takes it out from under the basket. If the
+shooting team keeps the ball right after (offensive rebound, putback), the shot missed. Touching the rim
+or backboard is not a make.
 
 ROSTER:
 {roster_text(roster)}
