@@ -111,7 +111,7 @@ void main() {
       playerId: danny.id,
       type: EventType.insideMade,
       points: 2,
-      at: store.playTime(game),
+      at: tip.add(const Duration(minutes: 2, milliseconds: 1)), // where a stats fix puts it
       untimed: true,
     );
     store.addEvent(fixed);

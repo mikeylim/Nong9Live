@@ -33,7 +33,13 @@ python3 -m venv tool/ai/.venv && tool/ai/.venv/bin/pip install -r tool/ai/requir
    (`--only mm:ss` for one basket). It asks whether each shot really went in (a miss logged as a make
    becomes a miss again) and compares the players' score calls with the baskets: a gap is flagged as
    `CHECK: between 02:42 and 05:24 ... 3 point(s) more` (usually a basket cut from the video).
-6. **Grade** against a confirmed answer key (`tool/ai/out/truth_<video id>.json`):
+6. **Into the app for review:** the AI's baskets become a draft game that a scorekeeper checks on the
+   phone (run → the game → Review: ▶ to each basket, ✓ / ✕ / fix, add what it missed). Nothing counts
+   in the stats until they tap Finish review.
+   `NODE_PATH=tool/rules-test/node_modules node tool/ai/push_draft.cjs tool/ai/out/<plays>_verified.json --code <invite> --date <YYYY-MM-DD> --game <n> --team black="Team A" --team white="Team B"`
+   (a dry run; add `--apply` to write). It uses the run and game if they exist (never a game that
+   already has plays), links the video so 0:00 is tip-off, and maps roster IDs to players by name.
+7. **Grade** against a confirmed answer key (`tool/ai/out/truth_<video id>.json`):
    `cd tool/ai/out && python3 ../grade.py truth_<id>.json names_<id>.json <plays>.json ...`
 
 Without photos, `roster.py <video>` has Gemini describe the players from the video itself.

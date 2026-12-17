@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'ai_draft.dart';
 import 'game_event.dart';
 import 'video_link.dart';
 
@@ -124,7 +125,15 @@ class TeamSide {
       );
 }
 
-enum GameStatus { live, finished }
+enum GameStatus {
+  live,
+  finished,
+
+  /// Made by the AI from a video and waiting for a scorekeeper to check it:
+  /// shown, but not counted in any stats yet. (Older app versions read an
+  /// unknown status as finished.)
+  draft,
+}
 
 class Game {
   Game({
@@ -141,6 +150,7 @@ class Game {
     this.clockStartedAt,
     this.mvpOverrideId,
     List<VideoLink>? videos,
+    this.aiDraft,
   })  : createdAt = createdAt ?? DateTime.now(),
         videos = videos ?? <VideoLink>[];
 
@@ -164,7 +174,11 @@ class Game {
   /// in parts.
   List<VideoLink> videos;
 
+  /// The AI's play-by-play from [videos], while (and after) it's reviewed.
+  AiDraft? aiDraft;
+
   bool get isLive => status == GameStatus.live;
+  bool get isDraft => status == GameStatus.draft;
 
   /// Reopened after the game to fix stats: it keeps its length ([endedAt]),
   /// and new plays go at the end with no video time.
@@ -207,6 +221,7 @@ class Game {
         'clockStartedAt': clockStartedAt?.toIso8601String(),
         'mvpOverrideId': mvpOverrideId,
         if (videos.isNotEmpty) 'videos': videos.map((v) => v.toJson()).toList(),
+        if (aiDraft != null) 'aiDraft': aiDraft!.toJson(),
       };
 
   factory Game.fromJson(Map<String, dynamic> j) => Game(
@@ -227,5 +242,6 @@ class Game {
         videos: ((j['videos'] as List?) ?? [])
             .map((v) => VideoLink.fromJson((v as Map).cast<String, dynamic>()))
             .toList(),
+        aiDraft: j['aiDraft'] is Map ? AiDraft.fromJson((j['aiDraft'] as Map).cast<String, dynamic>()) : null,
       );
 }

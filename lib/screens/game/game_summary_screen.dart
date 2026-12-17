@@ -18,6 +18,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/game_widgets.dart';
 import '../players/player_detail_screen.dart';
+import '../review/draft_review_screen.dart';
 import '../video/video_screen.dart';
 import '../video/video_widgets.dart';
 import 'live_game_screen.dart';
@@ -150,6 +151,50 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
     );
   }
 
+  /// An AI draft: waiting for review, or how the AI did once reviewed.
+  Widget _aiDraftCard(AppStore store, Game g) {
+    final d = g.aiDraft!;
+    final cs = Theme.of(context).colorScheme;
+    if (d.reviewedAt != null) {
+      final s = d.score;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(
+          '🤖 Made from the video by AI, checked by a scorekeeper: ${s.right} right'
+          '${s.fixed > 0 ? ', ${s.fixed} fixed' : ''}${s.wrong > 0 ? ', ${s.wrong} removed' : ''}'
+          '${s.missed > 0 ? ', ${s.missed} added' : ''}.',
+          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5),
+        ),
+      );
+    }
+    final left = d.pending + d.openGaps;
+    return Card(
+      color: AppColors.orange.withValues(alpha: 0.14),
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ListTile(
+        leading: const Text('🤖', style: TextStyle(fontSize: 26)),
+        title: Text(
+          store.canEdit ? 'AI draft: $left to check' : 'AI draft',
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        subtitle: Text(
+          store.canEdit
+              ? 'Only checked baskets count. It joins the stats when you finish.'
+              : 'Made from the video by AI. It counts once a scorekeeper checks it.',
+        ),
+        trailing: store.canEdit
+            ? FilledButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => DraftReviewScreen(gameId: g.id)),
+                ),
+                child: const Text('Review'),
+              )
+            : null,
+      ),
+    );
+  }
+
   void _watch(Game g, VideoLink v, {bool runLevel = false}) => Navigator.push(
         context,
         MaterialPageRoute(
@@ -277,6 +322,7 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                     }
                   },
                   itemBuilder: (_) => [
+                    if (!g.isDraft)
                     PopupMenuItem(
                       value: 'reopen',
                       child: Text(
@@ -297,6 +343,7 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
             children: [
+              if (g.aiDraft != null) _aiDraftCard(store, g),
               _FinalBoard(box: box, dayLabel: day == null ? null : formatDay(day.date)),
               if (mvp != null) ...[
                 const SizedBox(height: 12),
@@ -474,7 +521,12 @@ class _FinalBoard extends StatelessWidget {
               Column(
                 children: [
                   const SizedBox(height: 40),
-                  if (g.isLive && !g.isFixing) const LivePill() else const Pill('FINAL', color: Colors.white70),
+                  if (g.isLive && !g.isFixing)
+                    const LivePill()
+                  else if (g.isDraft)
+                    const Pill('AI DRAFT', color: AppColors.orange)
+                  else
+                    const Pill('FINAL', color: Colors.white70),
                 ],
               ),
               side(1),

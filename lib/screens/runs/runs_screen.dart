@@ -411,7 +411,10 @@ class _MiniScore extends StatelessWidget {
           const SizedBox(width: 6),
           TeamSwatch(color: g.teams[1].color, size: 12),
           const Spacer(),
-          if (g.isLive && !g.isFixing) const LivePill(),
+          if (g.isLive && !g.isFixing)
+            const LivePill()
+          else if (g.isDraft)
+            const Pill('AI DRAFT', color: AppColors.orange),
         ],
       ),
     );

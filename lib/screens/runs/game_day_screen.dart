@@ -14,6 +14,7 @@ import '../../widgets/common.dart';
 import '../../widgets/game_widgets.dart';
 import '../game/game_summary_screen.dart';
 import '../game/live_game_screen.dart';
+import '../review/draft_review_screen.dart';
 import '../game/team_builder_screen.dart';
 import '../players/player_detail_screen.dart';
 import '../video/video_screen.dart';
@@ -31,14 +32,18 @@ void openNewGame(BuildContext context, GameDay day, {List<TeamSide>? teams}) {
   );
 }
 
-/// Scorekeepers open a live game in the scorer; everyone else gets the
-/// summary, which updates live as plays come in.
+/// Scorekeepers open a live game in the scorer and an AI draft in its
+/// review; everyone else gets the summary, which updates live.
 void openGame(BuildContext context, Game g) {
   final canEdit = context.read<AppStore>().canEdit;
   Navigator.push(
     context,
     MaterialPageRoute(
-      builder: (_) => g.isLive && canEdit ? LiveGameScreen(gameId: g.id) : GameSummaryScreen(gameId: g.id),
+      builder: (_) => g.isDraft && canEdit && g.aiDraft != null
+          ? DraftReviewScreen(gameId: g.id)
+          : g.isLive && canEdit
+          ? LiveGameScreen(gameId: g.id)
+          : GameSummaryScreen(gameId: g.id),
     ),
   );
 }

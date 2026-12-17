@@ -32,9 +32,9 @@ def called_score(call: str) -> list[int] | None:
     return nums[:2] if len(nums) >= 2 else None
 
 
-def score_gaps(events: list, calls: list, points: dict) -> list[str]:
+def score_gaps(events: list, calls: list, points: dict) -> list[dict]:
     """Where the players' score calls get ahead of the baskets in the play-by-play: usually a basket
-    the camera missed or that was cut from the video. Flags each new gap once, with its window."""
+    the camera missed or that was cut from the video. Each new gap once, with its window."""
     gaps, short, last_ok = [], 0, '00:00'
     for c in calls or []:
         called = called_score(c.get('call', ''))
@@ -47,12 +47,17 @@ def score_gaps(events: list, calls: list, points: dict) -> list[str]:
         have = (sorted(score.values(), reverse=True) + [0, 0])[:2]
         gap = sum(called) - sum(have)
         if gap > short:
-            gaps.append(f"between {last_ok} and {c['t']}: the call '{c['call']}' is {gap - short} point(s) more than "
-                        f"the baskets logged ({have[0]}-{have[1]}). A basket may be missing (cut from the video?)")
+            gaps.append({'from': last_ok, 'to': c['t'], 'points': gap - short, 'call': c['call'],
+                         'logged': f'{have[0]}-{have[1]}'})
             short = gap
         if gap == short:
             last_ok = c['t']
     return gaps
+
+
+def gap_text(g: dict) -> str:
+    return (f"between {g['from']} and {g['to']}: the call '{g['call']}' is {g['points']} point(s) more than "
+            f"the baskets logged ({g['logged']}). A basket may be missing (cut from the video?)")
 
 
 def prompt(roster, t_rel):
@@ -136,11 +141,11 @@ def main():
     if a.only:
         return  # a spot check: printed above, nothing saved
     pts = {'insideMade': 2, 'outsideMade': 3, 'ftMade': 1}
-    review = score_gaps(new_events, plays.get('score_calls_heard'), pts)
-    for r in review:
-        print('CHECK:', r)
-    path.write_text(json.dumps({**plays, 'events': new_events, 'roster_file': roster_file.name, 'review': review},
-                               indent=1))
+    gaps = score_gaps(new_events, plays.get('score_calls_heard'), pts)
+    for g in gaps:
+        print('CHECK:', gap_text(g))
+    path.write_text(json.dumps({**plays, 'events': new_events, 'roster_file': roster_file.name,
+                                'gaps': gaps, 'review': [gap_text(g) for g in gaps]}, indent=1))
     print('saved', path.resolve().relative_to(ROOT))
 
 
