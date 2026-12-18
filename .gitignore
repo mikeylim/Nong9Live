@@ -61,3 +61,6 @@ tool/ai/out/
 tool/ai/.venv/
 # Player photos (people; never committed)
 tool/ai/photos/
+
+# Named photos of players for the AI tests: never publish (this repository is public)
+assets/screenshots/
