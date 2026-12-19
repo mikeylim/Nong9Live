@@ -21,12 +21,16 @@ class OutOfQuota(Exception):
 
 
 class GeminiClient:
-    def __init__(self, api_key: str, model: str = MODEL, timeout: int = 420, budget: int = 540, reserve: int = 240):
+    def __init__(self, api_key: str, model: str = MODEL, timeout: int = 420, budget: int = 540, reserve: int = 240,
+                 waits: tuple[int, ...] = (15, 45)):
         self.api_key = api_key
         self.model = model
         self.timeout = timeout  # seconds one request may take
         self.budget = budget  # seconds this function run has in total
         self.reserve = reserve  # seconds kept free for the request after a wait
+        # Seconds before each retry. Busy answers count toward the free daily allowance (about 20 requests),
+        # so keep these few, and far apart where the run has time.
+        self.waits = waits
         self.started = time.time()
 
     def ask(self, parts: list[dict]) -> tuple[str, dict]:
@@ -44,7 +48,7 @@ class GeminiClient:
             headers={'x-goog-api-key': self.api_key, 'Content-Type': 'application/json'},
         )
         t = time.time()
-        for attempt in range(3):
+        for wait in (*self.waits, None):
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout) as r:
                     res = json.load(r)
@@ -55,19 +59,17 @@ class GeminiClient:
                     raise OutOfQuota(detail[:300]) from e
                 if e.code == 400:
                     raise BadRequest(detail[:300]) from e
-                if e.code in (429, 500, 503) and self._can_wait(15 * 3 ** attempt):
-                    time.sleep(15 * 3 ** attempt)
+                if e.code in (429, 500, 503) and self._can_wait(wait):
+                    time.sleep(wait)
                     continue
                 if e.code in (429, 500, 503):
                     raise Busy(f'{e.code}: {detail[:200]}') from e
                 raise
             except (TimeoutError, urllib.error.URLError) as e:
-                if self._can_wait(15):
-                    time.sleep(15)
+                if self._can_wait(wait):
+                    time.sleep(wait)
                     continue
                 raise Busy(f'no answer: {e}') from e
-        else:
-            raise Busy('still busy after retries')
         cands = res.get('candidates') or []
         if not cands or not cands[0].get('content'):
             raise Busy(f"empty answer ({res.get('promptFeedback') or cands[:1]})")
@@ -76,6 +78,6 @@ class GeminiClient:
         usage['seconds'] = round(time.time() - t, 1)
         return text, usage
 
-    def _can_wait(self, seconds: float) -> bool:
-        """Waiting and retrying still leaves time for the request before the run's time is up."""
-        return time.time() - self.started + seconds < self.budget - self.reserve
+    def _can_wait(self, seconds: float | None) -> bool:
+        """There is a retry left, and waiting for it still leaves time for the request before the run's time is up."""
+        return seconds is not None and time.time() - self.started + seconds < self.budget - self.reserve

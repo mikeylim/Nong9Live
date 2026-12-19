@@ -80,7 +80,7 @@ class Guarded:
         leaked = [n for n in self.names if re.search(rf'\b{re.escape(n)}\b', text, re.IGNORECASE)]
         if leaked:
             raise SystemExit(f'Refusing to send: player names in the request ({", ".join(leaked)})')
-        return GeminiClient(api_key(), budget=3000, reserve=600).ask(parts)
+        return GeminiClient(api_key(), budget=3000, reserve=600, waits=(600,)).ask(parts)
 
 
 def named(events: list[dict], known: dict[str, str]) -> list[dict]:

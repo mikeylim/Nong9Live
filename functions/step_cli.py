@@ -53,8 +53,8 @@ def main():
     if not key:
         print(json.dumps({'error': 'job', 'message': 'The AI worker has no Gemini key set up.'}))
         return
-    # No 9-minute limit outside Cloud Functions: retries may wait longer.
-    print(json.dumps(run(data, GeminiClient(key, budget=3000, reserve=600))))
+    # No 9-minute limit outside Cloud Functions: one retry, after long enough for Gemini to free up.
+    print(json.dumps(run(data, GeminiClient(key, budget=3000, reserve=600, waits=(600,)))))
 
 
 if __name__ == '__main__':
