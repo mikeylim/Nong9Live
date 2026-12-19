@@ -5,6 +5,7 @@ import '../../data/app_store.dart';
 import '../../models/game.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import 'edit_teams.dart';
 
 /// On a game with a video and no plays: "Make stats with AI", then the job's
 /// progress until the AI draft arrives (then the review banner takes over).
@@ -32,6 +33,11 @@ class _AiStatsCardState extends State<AiStatsCard> {
     if (old.game.id != widget.game.id || old.jobs != widget.jobs) _job = widget.jobs.watch(widget.game.id);
   }
 
+  /// "Team A in white (5) vs Team B in black (5)": the AI goes by the shirts.
+  String get _matchup => [
+    for (final t in widget.game.teams) '${t.name} in ${shirtName(t.colorValue).toLowerCase()} (${t.playerIds.length})',
+  ].join(' vs ');
+
   Future<void> _start({bool again = false}) async {
     final g = widget.game;
     if (g.teams.any((t) => t.playerIds.isEmpty)) {
@@ -48,7 +54,8 @@ class _AiStatsCardState extends State<AiStatsCard> {
         title: 'Make stats with AI?',
         message:
             'The AI watches this game\'s video and drafts every basket, scorer and assist for a scorekeeper '
-            'to check. It starts within about 10 minutes and takes 10–20; you can close the app. The video has to be public on YouTube.',
+            'to check. It can take a few hours to start, then 10–20 minutes; you can close the app. The video has to '
+            'be public on YouTube.\n\nCheck the shirts against the video: $_matchup.',
         confirmLabel: 'Start',
       );
       if (!ok || !mounted) return;
@@ -109,11 +116,21 @@ class _AiStatsCardState extends State<AiStatsCard> {
             title: 'Make stats with AI',
             body:
                 'No need to score this game by hand: the AI watches the video and drafts every basket for you '
-                'to check.',
-            action: FilledButton.icon(
-              icon: const Icon(Icons.auto_awesome_rounded),
-              label: const Text('Make stats with AI'),
-              onPressed: _asking ? null : _start,
+                'to check.\n$_matchup.',
+            action: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              children: [
+                TextButton(
+                  onPressed: () => editTeamsAndShirts(context, widget.store, widget.game),
+                  child: const Text('Edit teams & shirts'),
+                ),
+                FilledButton.icon(
+                  icon: const Icon(Icons.auto_awesome_rounded),
+                  label: const Text('Make stats with AI'),
+                  onPressed: _asking ? null : _start,
+                ),
+              ],
             ),
           );
         }
@@ -122,8 +139,8 @@ class _AiStatsCardState extends State<AiStatsCard> {
             return card(
               title: 'Waiting for the AI to start',
               body:
-                  'The AI picks this up within about 10 minutes, then takes another 10–20. You can leave this '
-                  'screen; the draft shows up here when it\'s ready.',
+                  'It can take a few hours to start, then 10–20 minutes. You can leave this screen; the draft shows up '
+                  'here when it\'s ready.\n$_matchup.',
               progress: ClipRRect(
                 borderRadius: BorderRadius.circular(6),
                 child: const LinearProgressIndicator(minHeight: 6),

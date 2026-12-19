@@ -18,6 +18,7 @@ import '../../services/sound_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/game_widgets.dart';
+import '../../widgets/teams_sheet.dart';
 import 'game_summary_screen.dart';
 
 /// What the scorer tapped in the action pad.
@@ -377,11 +378,7 @@ class _LiveGameScreenState extends State<_LiveGameView> {
         s.askRebound = !s.askRebound;
         _store.saveSettings();
       case 'roster':
-        await showModalBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          builder: (_) => _RosterSheet(gameId: g.id),
-        );
+        await showTeamsSheet(context, g.id);
       case 'number':
         await changeGameNumber(context, _store, g);
       case 'clock':
@@ -470,7 +467,7 @@ class _LiveGameScreenState extends State<_LiveGameView> {
               CheckedPopupMenuItem(value: 'assist', checked: s.askAssist, child: const Text('Ask for assists')),
               CheckedPopupMenuItem(value: 'rebound', checked: s.askRebound, child: const Text('Ask for rebounds')),
               const PopupMenuDivider(),
-              const PopupMenuItem(value: 'roster', child: Text('Edit teams / subs')),
+              const PopupMenuItem(value: 'roster', child: Text('Edit teams & shirts')),
               const PopupMenuItem(value: 'number', child: Text('Change game number')),
               if (g.hasClock) const PopupMenuItem(value: 'clock', child: Text('Reset clock')),
               const PopupMenuItem(value: 'delete', child: Text('Delete game')),
@@ -1233,98 +1230,6 @@ class _PlaysSheet extends StatelessWidget {
                   ),
                 );
               },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Move players between teams or sub people in mid-game.
-class _RosterSheet extends StatelessWidget {
-  const _RosterSheet({required this.gameId});
-  final String gameId;
-
-  @override
-  Widget build(BuildContext context) {
-    final store = context.watch<AppStore>();
-    final g = store.game(gameId);
-    if (g == null) return const SizedBox.shrink();
-    final day = store.gameDay(g.gameDayId);
-    final ids = {...?day?.attendeeIds, ...g.allPlayerIds};
-    final players = ids.map(store.player).whereType<Player>().toList()..sort((a, b) => a.name.compareTo(b.name));
-    return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.75,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
-            child: Text(
-              'Teams & subs',
-              style: TextStyle(fontFamily: displayFont, fontWeight: FontWeight.w800, fontSize: 24),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text(
-              'Stats already recorded stay with each player. '
-              '${[for (final t in g.teams) '${t.name} in ${shirtName(t.colorValue).toLowerCase()}'].join(', ')}.',
-              style: const TextStyle(color: Colors.white60),
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              children: [
-                // Name on its own line, the choice underneath: three long team names next to a
-                // name left the name no room at all.
-                for (final p in players)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            PlayerAvatar(player: p, size: 30),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                p.displayName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        SegmentedButton<int>(
-                          showSelectedIcon: false,
-                          segments: [
-                            const ButtonSegment(value: -1, label: Text('Bench')),
-                            for (var t = 0; t < 2; t++)
-                              ButtonSegment(
-                                value: t,
-                                icon: TeamSwatch(color: g.teams[t].color, size: 14),
-                                label: Text(sideShortName(g.teams[t]), maxLines: 1, overflow: TextOverflow.ellipsis),
-                              ),
-                          ],
-                          selected: {g.teamIndexOf(p.id) ?? -1},
-                          onSelectionChanged: (s) {
-                            for (final t in g.teams) {
-                              t.playerIds.remove(p.id);
-                            }
-                            if (s.first >= 0) g.teams[s.first].playerIds.add(p.id);
-                            store.saveGame(g);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
             ),
           ),
         ],

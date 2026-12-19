@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -22,8 +23,11 @@ const defaultTeamSize = 5;
 
 /// Pick teams + rules for the next game, then tip off.
 class TeamBuilderScreen extends StatefulWidget {
-  const TeamBuilderScreen({super.key, required this.dayId, this.initialTeams, this.lockFirstTeam = false});
+  const TeamBuilderScreen({super.key, required this.dayId, this.initialTeams, this.lockFirstTeam = false, this.number});
   final String dayId;
+
+  /// The game number to start with; the next one if null.
+  final int? number;
   final List<TeamSide>? initialTeams;
 
   /// "Winner stays": keep team 1 fixed and fill challengers from the bench.
@@ -45,6 +49,13 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
   /// A number the scorekeeper picked, e.g. to match the video; else the next one.
   int? _number;
 
+  /// Where the suggested teams and shirts come from, or why there are none.
+  String? _note;
+
+  /// The suggestion as it was made: until someone changes it, picking
+  /// another game number makes a new one.
+  String? _suggested;
+
   AppStore get _store => context.read<AppStore>();
 
   @override
@@ -52,26 +63,12 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
     super.initState();
     final store = _store;
     final day = store.gameDay(widget.dayId)!;
-    final games = store.gamesFor(widget.dayId);
-    // The game played last, which isn't always the highest number.
-    _previous = games.isEmpty ? null : games.reduce((a, b) => b.createdAt.isAfter(a.createdAt) ? b : a);
-    // With set teams, start on who's up next (winner stays in its shirt, the
-    // team that has waited longest comes on in the loser's).
-    final matchup = widget.initialTeams == null ? context.read<StatsEngine>().nextSides(widget.dayId) : null;
+    _number = widget.number;
     if (widget.initialTeams != null) {
+      _previous = store.gameBefore(widget.dayId, _gameNumber);
       _teams = widget.initialTeams!.map((t) => t.copy()).toList();
-    } else if (matchup != null) {
-      _teams = matchup;
-    } else if (_previous != null) {
-      _teams = [
-        for (final t in _previous!.teams)
-          TeamSide(name: t.teamId == null ? t.name : shirtName(t.colorValue), colorValue: t.colorValue),
-      ];
     } else {
-      _teams = [
-        TeamSide(name: teamColorPresets[1].$1, colorValue: teamColorPresets[1].$2.toARGB32()),
-        TeamSide(name: teamColorPresets[0].$1, colorValue: teamColorPresets[0].$2.toARGB32()),
-      ];
+      _suggest();
     }
     _rules = (_previous?.rules ?? store.settings.defaultRules).copy();
     // 5 a side (full-court pickup), or fewer when not enough people are here. Set teams with a sub
@@ -80,16 +77,46 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
     _locked[0] = widget.lockFirstTeam;
   }
 
-  /// Swaps the two sides' shirts (the teams stay put).
-  void _swapShirts() => setState(() {
-    final a = _teams[0], b = _teams[1];
-    final shirt = a.colorValue;
-    a.colorValue = b.colorValue;
-    b.colorValue = shirt;
-    for (final (side, other) in [(a, b), (b, a)]) {
-      if (side.teamId == null && side.name == shirtName(other.colorValue)) side.name = shirtName(side.colorValue);
+  /// Teams and shirts for this game number, from the game just before it
+  /// (winner stays in its shirt, the team that has waited longest comes on in
+  /// the loser's). Without a result to go on, it leaves the teams to you.
+  void _suggest() {
+    final stats = context.read<StatsEngine>();
+    final n = _gameNumber;
+    final last = _previous = _store.gameBefore(widget.dayId, n);
+    final matchup = stats.nextSides(widget.dayId, number: n);
+    _note = null;
+    if (matchup != null) {
+      _teams = matchup;
+      final w = last == null ? null : stats.boxScore(last).winner;
+      if (w != null && last!.teams[w].teamId == matchup[0].teamId) {
+        _note =
+            'Suggested from ${last.title}, which ${last.teams[w].name} won in '
+            '${shirtName(last.teams[w].colorValue).toLowerCase()}.';
+      }
+    } else if (last != null) {
+      _teams = [
+        for (final t in last.teams)
+          TeamSide(name: t.teamId == null ? t.name : shirtName(t.colorValue), colorValue: t.colorValue),
+      ];
+      if (last.number != n - 1) {
+        _note = "Game ${n - 1} isn't in the app, so pick the teams and shirts yourself.";
+      } else if (!last.isFinished) {
+        _note = '${last.title} has no result yet, so pick the teams and shirts yourself.';
+      }
+    } else {
+      _teams = [
+        TeamSide(name: shirtName(shirtBlack), colorValue: shirtBlack),
+        TeamSide(name: shirtName(shirtWhite), colorValue: shirtWhite),
+      ];
     }
-  });
+    _suggested = _snapshot();
+  }
+
+  String _snapshot() => jsonEncode([for (final t in _teams) t.toJson()]);
+
+  /// Swaps the two sides' shirts (the teams stay put).
+  void _swapShirts() => setState(() => swapShirts(_teams[0], _teams[1]));
 
   /// Who's checked in for this run.
   Set<String> get _here => _store.gameDay(widget.dayId)!.attendeeIds.toSet();
@@ -144,6 +171,11 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
                 ),
             ],
           ),
+          if (_note != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+              child: Text(_note!, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
+            ),
         ],
       ),
     );
@@ -296,7 +328,13 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
 
   Future<void> _pickNumber() async {
     final n = await askGameNumber(context, store: _store, dayId: widget.dayId, current: _gameNumber);
-    if (n != null && mounted) setState(() => _number = n);
+    if (n == null || !mounted) return;
+    setState(() {
+      final untouched = _suggested != null && _suggested == _snapshot() && !_locked.contains(true);
+      _number = n;
+      _note = null;
+      if (untouched) _suggest();
+    });
   }
 
   /// A game nobody scored live: make it from its video, and let the AI draft

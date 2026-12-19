@@ -12,6 +12,8 @@ import '../../models/game_event.dart';
 import '../../models/player.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../game/game_summary_screen.dart';
+import 'edit_teams.dart';
 
 /// Check an AI draft against the video: every basket the AI logged gets a
 /// ▶ to its moment, ✓ to count it, ✕ if it wasn't a basket, or a tap to fix
@@ -143,6 +145,13 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
     if (mounted) Navigator.pop(context);
   }
 
+  Future<void> _editTeams(Game g) async {
+    final again = await editTeamsAndShirts(context, _store, g);
+    if (!again || !mounted) return;
+    // The draft is gone; the game's page shows the AI's progress.
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => GameSummaryScreen(gameId: g.id)));
+  }
+
   Future<void> _deleteDraft(Game g) async {
     final ok = await confirm(
       context,
@@ -181,8 +190,11 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
         title: Text('Review · ${g.title}'),
         actions: [
           PopupMenuButton<String>(
-            onSelected: (_) => _deleteDraft(g),
-            itemBuilder: (_) => [const PopupMenuItem(value: 'delete', child: Text('Delete this AI draft'))],
+            onSelected: (v) => v == 'teams' ? _editTeams(g) : _deleteDraft(g),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'teams', child: Text('Edit teams & shirts')),
+              PopupMenuItem(value: 'delete', child: Text('Delete this AI draft')),
+            ],
           ),
         ],
       ),

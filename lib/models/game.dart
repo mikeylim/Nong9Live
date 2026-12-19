@@ -91,6 +91,20 @@ final shirtWhite = teamColorPresets[0].$2.toARGB32();
 /// "Black" for a black shirt, etc. ("Team" for a color that isn't a preset).
 String shirtName(int color) => teamColorPresets.where((c) => c.$2.toARGB32() == color).firstOrNull?.$1 ?? 'Team';
 
+/// Puts [side] in another shirt. A pickup side named after its shirt
+/// ("Black") is renamed with it; a set team keeps its name.
+void setShirt(TeamSide side, int color) {
+  if (side.teamId == null && side.name == shirtName(side.colorValue)) side.name = shirtName(color);
+  side.colorValue = color;
+}
+
+/// The two sides trade shirts (the teams stay put).
+void swapShirts(TeamSide a, TeamSide b) {
+  final first = a.colorValue, second = b.colorValue;
+  setShirt(a, second);
+  setShirt(b, first);
+}
+
 /// A side's name without a leading "Team ": "Team Youngbin" -> "Youngbin".
 String sideShortName(TeamSide side) {
   final short = side.name.replaceFirst(RegExp(r'^team\s+', caseSensitive: false), '').trim();

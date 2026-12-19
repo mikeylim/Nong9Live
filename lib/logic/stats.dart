@@ -396,30 +396,33 @@ class StatsEngine {
       return w != 0 ? w : b.diff.compareTo(a.diff);
     });
 
-  /// The set teams that should play next on [dayId]: the winner stays and
-  /// the team that has waited longest comes on (a rematch with two teams).
-  /// Null unless at least two current teams have someone here.
-  List<Team>? nextMatchup(String dayId) {
+  /// The set teams to suggest for Game [number] on [dayId] (the next new game
+  /// by default): the winner of the game before stays and the team that has
+  /// waited longest comes on (a rematch with two teams). Games are in order of
+  /// their numbers, so adding an earlier game from its video works too.
+  ///
+  /// Null when there's nothing to go on: fewer than two current teams have
+  /// someone here, or the game just before isn't in the app or has no result.
+  List<Team>? nextMatchup(String dayId, {int? number}) {
     final day = store.gameDay(dayId);
     if (day == null) return null;
     final here = day.attendeeIds.toSet();
     final teams = store.teams.where((t) => t.playerIds.any(here.contains)).toList();
     if (teams.length < 2) return null;
-    final games = store.gamesFor(dayId).where((g) => g.isFinished).toList()
-      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-    final lastPlayed = <String, DateTime>{
-      for (final g in games)
+    final n = number ?? store.nextGameNumber(dayId);
+    final last = store.gameBefore(dayId, n);
+    if (last == null) return [teams[0], teams[1]];
+    if (last.number != n - 1 || !last.isFinished) return null;
+    final lastPlayed = <String, int>{
+      for (final g in store.gamesFor(dayId).where((g) => g.number < n))
         for (final s in g.teams)
-          if (s.teamId != null) s.teamId!: g.createdAt,
+          if (s.teamId != null) s.teamId!: g.number,
     };
     int waitedLonger(Team a, Team b) {
-      final la = lastPlayed[a.id], lb = lastPlayed[b.id];
-      final c = la == null || lb == null ? (la == null ? 0 : 1) - (lb == null ? 0 : 1) : la.compareTo(lb);
+      final c = (lastPlayed[a.id] ?? 0).compareTo(lastPlayed[b.id] ?? 0);
       return c != 0 ? c : teams.indexOf(a).compareTo(teams.indexOf(b));
     }
 
-    final last = games.lastOrNull;
-    if (last == null) return [teams[0], teams[1]];
     final w = boxScore(last).winner;
     final stay = w == null ? null : teams.where((t) => t.id == last.teams[w].teamId).firstOrNull;
     if (stay == null) {
@@ -430,18 +433,16 @@ class StatsEngine {
     return [stay, others.first];
   }
 
-  /// The next matchup as game sides, in shirts: the winner keeps the shirt
-  /// it wore, the team coming on takes the loser's. The first game of the
-  /// day (or after a tie) is black vs white.
-  List<TeamSide>? nextSides(String dayId) {
-    final teams = nextMatchup(dayId);
+  /// [nextMatchup] as game sides, in shirts: the winner keeps the shirt it
+  /// wore, the team coming on takes the loser's. The first game of the day
+  /// (or after a tie) is black vs white.
+  List<TeamSide>? nextSides(String dayId, {int? number}) {
+    final n = number ?? store.nextGameNumber(dayId);
+    final teams = nextMatchup(dayId, number: n);
     if (teams == null) return null;
     final here = store.gameDay(dayId)!.attendeeIds.toSet();
     var shirts = [shirtBlack, shirtWhite];
-    final last = store.gamesFor(dayId).where((g) => g.isFinished).fold<Game?>(
-          null,
-          (a, g) => a == null || g.createdAt.isAfter(a.createdAt) ? g : a,
-        );
+    final last = store.gameBefore(dayId, n);
     final w = last == null ? null : boxScore(last).winner;
     if (last != null && w != null && last.teams[w].teamId == teams[0].id) {
       final kept = last.teams[w].colorValue, handedOn = last.teams[1 - w].colorValue;

@@ -363,7 +363,24 @@ class AppStore extends ChangeNotifier {
   }
 
   /// The number a new game on this run gets unless the scorekeeper picks one.
-  int nextGameNumber(String dayId) => gamesFor(dayId).fold<int>(0, (m, g) => g.number > m ? g.number : m) + 1;
+  ///
+  /// On the night itself that's one past the highest. Games added later (from
+  /// their videos) fill the first number that's missing.
+  int nextGameNumber(String dayId, {DateTime? now}) {
+    final taken = {for (final g in gamesFor(dayId)) g.number};
+    final day = gameDay(dayId);
+    // A run can go past midnight: the night ends at 5 am.
+    final tonight = day == null || (now ?? DateTime.now()).isBefore(dateOnly(day.date).add(const Duration(hours: 29)));
+    if (tonight) return taken.fold<int>(0, (m, n) => n > m ? n : m) + 1;
+    var n = 1;
+    while (taken.contains(n)) {
+      n++;
+    }
+    return n;
+  }
+
+  /// The game before Game [number] on this run: the closest lower number.
+  Game? gameBefore(String dayId, int number) => gamesFor(dayId).where((g) => g.number < number).lastOrNull;
 
   /// The game on this run that already uses [number], other than [exceptId].
   Game? gameNumbered(String dayId, int number, {String? exceptId}) =>

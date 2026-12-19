@@ -71,12 +71,17 @@ void main() {
     return g;
   }
 
-  test('a game can skip numbers; the next one follows the highest', () async {
+  test('a game can skip numbers; the next one follows the highest that night, then fills the gaps', () async {
     await setUpRun();
-    expect(store.nextGameNumber(day.id), 1);
+    final tonight = day.date.add(const Duration(hours: 20)), later = day.date.add(const Duration(days: 4));
+    expect(store.nextGameNumber(day.id, now: tonight), 1);
     expect(addGame(number: 3).number, 3);
-    expect(addGame().number, 4);
-    expect(store.gamesFor(day.id).map((g) => g.number), [3, 4]);
+    expect(store.nextGameNumber(day.id, now: tonight), 4);
+    expect(
+      [store.nextGameNumber(day.id, now: later), addGame().number, addGame().number, addGame().number],
+      [1, 1, 2, 4],
+    );
+    expect(store.gamesFor(day.id).map((g) => g.number), [1, 2, 3, 4]);
   });
 
   test('renumbering onto a taken number swaps the two games', () async {

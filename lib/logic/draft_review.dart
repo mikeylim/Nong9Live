@@ -146,6 +146,13 @@ class DraftReview {
     store.saveGame(game);
   });
 
+  /// Throws the draft away, with the baskets checked so far.
+  void discard() => store.batch(() {
+    draft.plays.forEach(_removeEvents);
+    game.aiDraft = null;
+    store.saveGame(game);
+  });
+
   /// Review done: the game counts in stats from now on.
   void finish() {
     final events = store.eventsFor(game.id);

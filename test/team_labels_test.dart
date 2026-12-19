@@ -132,7 +132,7 @@ void main() {
     await frames(tester);
     await tester.tap(find.byType(PopupMenuButton<String>));
     await frames(tester);
-    await tester.tap(find.text('Edit teams / subs'));
+    await tester.tap(find.text('Edit teams & shirts'));
     await frames(tester);
 
     for (final name in ['Bonjin', 'Chulbin']) {

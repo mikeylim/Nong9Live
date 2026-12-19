@@ -21,6 +21,7 @@ import '../players/player_detail_screen.dart';
 import '../../cloud/ai_jobs.dart';
 import '../review/ai_stats_card.dart';
 import '../review/draft_review_screen.dart';
+import '../review/edit_teams.dart';
 import '../video/video_screen.dart';
 import '../video/video_widgets.dart';
 import 'live_game_screen.dart';
@@ -90,7 +91,11 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
     final store = context.read<AppStore>();
     // Set teams rotate: winner stays in its shirt, the team that's waited
     // longest comes on in the loser's.
-    final up = g.teams.any((s) => s.teamId != null) ? context.read<StatsEngine>().nextSides(g.gameDayId) : null;
+    // The game after this one, unless it's in the app already.
+    final next = store.gameNumbered(g.gameDayId, g.number + 1) == null ? g.number + 1 : null;
+    final up = g.teams.any((s) => s.teamId != null)
+        ? context.read<StatsEngine>().nextSides(g.gameDayId, number: next)
+        : null;
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) {
@@ -99,7 +104,8 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
-              builder: (_) => TeamBuilderScreen(dayId: g.gameDayId, initialTeams: teams, lockFirstTeam: lock),
+              builder: (_) =>
+                  TeamBuilderScreen(dayId: g.gameDayId, initialTeams: teams, lockFirstTeam: lock, number: next),
             ),
           );
         }
@@ -307,6 +313,8 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                       );
                     } else if (v == 'mvp') {
                       _pickMvp(store, g);
+                    } else if (v == 'teams') {
+                      await editTeamsAndShirts(context, store, g);
                     } else if (v == 'number') {
                       await changeGameNumber(context, store, g);
                     } else if (v == 'delete') {
@@ -336,6 +344,7 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                       ),
                     ),
                     const PopupMenuItem(value: 'mvp', child: Text('Choose MVP')),
+                    if (!g.isLive) const PopupMenuItem(value: 'teams', child: Text('Edit teams & shirts')),
                     const PopupMenuItem(value: 'number', child: Text('Change game number')),
                     const PopupMenuItem(value: 'delete', child: Text('Delete game')),
                   ],

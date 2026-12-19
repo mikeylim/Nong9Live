@@ -28,6 +28,10 @@ class AiJob {
   static const steps = ['roster', 'plays', 'recheck', 'draft'];
 
   bool get working => state == AiJobState.queued || state == AiJobState.running || state == AiJobState.waiting;
+
+  /// Past the point where the game's teams and shirts can still change: the
+  /// AI has started (a job only waiting to start can still be changed).
+  bool get usingTeams => working && (state == AiJobState.running || step != 'roster');
   int get stepNumber => (steps.indexOf(step) + 1).clamp(1, steps.length);
 
   String get stepLabel => switch (step) {
