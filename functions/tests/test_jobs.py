@@ -96,6 +96,9 @@ def test_a_whole_job_without_photos():
     assert [(p['videoSec'], p['team'], p['type'], p['code']) for p in plays] == [
         (40, 0, 'insideMade', 'BLACK-1'), (150, 1, 'outsideMade', 'WHITE-2')]
     assert plays[0]['assistCode'] == 'BLACK-2'
+    # Both looks named BLACK-1 for the first basket; they disagreed on the three, so it's flagged to check.
+    assert [p['confidence'] for p in plays] == ['high', 'low']
+    assert 'a different scorer' in plays[1]['note']
     assert plays[0]['playerId'] is None, 'without photos a person matches codes to names in the app'
     assert all(p['state'] == 'pending' for p in plays)
 

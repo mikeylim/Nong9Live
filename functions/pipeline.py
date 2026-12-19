@@ -236,8 +236,15 @@ def apply_recheck(events: list[dict], answers: dict[int, dict], inside: int, out
             continue
         typ = e['type'] if e['type'] == 'ftMade' else ('outsideMade' if r.get('points') == outside else 'insideMade')
         shooter = r.get('shooter') or e.get('player', 'unknown')
-        out.append({**e, 'type': typ, 'player': shooter, 'confidence': r.get('shooter_confidence', e.get('confidence')),
-                    'what': e.get('what'), 'rechecked': True})
+        confidence, what = r.get('shooter_confidence', e.get('confidence')), e.get('what')
+        # Two separate looks that disagree are the best warning there is, better than the model's own "high":
+        # anything but high confidence shows as "check this" in the app's review.
+        differ = [w for w, changed in (('a different scorer', shooter != e.get('player')),
+                                       ('2 or 3 differently', typ != e['type'])) if changed]
+        if differ:
+            confidence = 'low'
+            what = f"{what or 'basket'} (the AI's second look saw {' and '.join(differ)})"
+        out.append({**e, 'type': typ, 'player': shooter, 'confidence': confidence, 'what': what, 'rechecked': True})
         if r.get('passer') and r['passer'] not in ('null', 'unknown', shooter):
             out.append({'t': e['t'], 'team': e['team'], 'player': r['passer'], 'type': 'assist',
                         'confidence': r.get('passer_confidence', 'medium'), 'what': 'assist (close-up re-check)'})
