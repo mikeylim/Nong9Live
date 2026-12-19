@@ -101,7 +101,7 @@ def run_ai_job(event: firestore_fn.Event[firestore_fn.Change[firestore_fn.Docume
         return
     except Busy as e:
         waits = int(job.get('busyWaits') or 0) + 1
-        retry = _now() + timedelta(minutes=15) if waits < 4 else _next_quota_reset()
+        retry = _now() + timedelta(minutes=15 if waits < 4 else 60)
         logging.warning('Gemini busy on %s/%s (%s): %s', crew_id, game_id, step, e)
         ref.update({'state': 'waiting', 'retryAt': retry.isoformat(), 'busyWaits': waits,
                     'updatedAt': firestore.SERVER_TIMESTAMP,

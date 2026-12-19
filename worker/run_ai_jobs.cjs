@@ -120,8 +120,9 @@ async function runJob(crew, ref, job) {
         quota: { state: 'waiting', retryAt: nextQuotaReset().toISOString(),
           message: "Gemini's free daily allowance is used up. This continues by itself after it resets (midnight Pacific time)." },
         busy: { state: 'waiting', busyWaits: waits,
-          retryAt: (waits < 4 ? new Date(Date.now() + 15 * 60 * 1000) : nextQuotaReset()).toISOString(),
-          message: 'Gemini is busy right now. This tries again by itself in a few minutes.' },
+          // Gemini can stay busy for hours: back off to hourly, but don't lose a whole day.
+          retryAt: new Date(Date.now() + (waits < 4 ? 15 : 60) * 60 * 1000).toISOString(),
+          message: 'Gemini is busy right now. This tries again by itself.' },
         job: { state: 'failed', message: out.message },
         crash: { state: 'failed', error: out.message,
           message: 'Something went wrong while making the stats. Try again; if it keeps happening, tell the admin.' },
