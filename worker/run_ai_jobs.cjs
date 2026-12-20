@@ -127,7 +127,8 @@ async function runJob(crew, ref, job) {
         crash: { state: 'failed', error: out.message,
           message: 'Something went wrong while making the stats. Try again; if it keeps happening, tell the admin.' },
       }[out.error] || { state: 'failed', message: 'The AI worker could not finish.' };
-      await updateDoc(ref, { ...update, updatedAt: serverTimestamp() });
+      // What Gemini really said goes with the job (crew members only), not in the public log.
+      await updateDoc(ref, { ...update, lastError: String(out.message || '').slice(0, 500), updatedAt: serverTimestamp() });
       console.log(`  ${step}: ${out.error}`);
       return out.error;
     }
@@ -135,7 +136,8 @@ async function runJob(crew, ref, job) {
     const usage = result.usage || [];
     delete result.usage;
     const cost = { requests: increment(usage.length),
-      tokens: increment(usage.reduce((a, u) => a + (Number(u.totalTokenCount) || 0), 0)), busyWaits: 0 };
+      tokens: increment(usage.reduce((a, u) => a + (Number(u.totalTokenCount) || 0), 0)), busyWaits: 0,
+      lastError: deleteField() };
     if (result.draft) {
       await updateDoc(gameRef, { status: 'draft', aiDraft: result.draft, updatedAt: serverTimestamp() });
       await updateDoc(ref, { ...cost, state: 'done', step: 'done', message: null, roster: deleteField(),

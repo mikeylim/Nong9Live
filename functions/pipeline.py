@@ -207,7 +207,9 @@ Return JSON: {{"clips": [{{"clip": 1, "went_in": true, "rim_evidence": "what you
 # ---------------------------------------------------------------- results
 
 def made_shots(events: list[dict]) -> list[int]:
-    return [i for i, e in enumerate(events) if e.get('type') in MADE]
+    """The baskets worth a close-up look: off-camera ones are left out, as a clip can't show them either."""
+    return [i for i, e in enumerate(events)
+            if e.get('type') in MADE and str(e.get('off_camera')).lower() != 'true']
 
 
 def clip_window(t: float) -> tuple[int, int]:

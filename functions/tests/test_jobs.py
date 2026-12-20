@@ -155,3 +155,18 @@ def test_small_pieces():
           {'t': '00:11', 'team': 'w', 'type': 'assist', 'player': 'W-2'}]
     assert [e['type'] for e in apply_recheck(ev, {0: {'went_in': False}}, 2, 3)] == ['outsideMiss']
     assert score_gaps(ev, [{'t': '00:20', 'call': '3-0'}], 2, 3) == []
+
+
+def test_off_camera_baskets_get_no_close_up():
+    plays = {'events': [*PLAYS['events'],
+                        {'t': '03:10', 'team': 'black', 'player': 'unknown', 'type': 'insideMade', 'off_camera': True},
+                        {'t': '03:50', 'team': 'white', 'player': 'WHITE-1', 'type': 'insideMade', 'off_camera': 'false'}],
+             'score_calls_heard': []}
+    recheck = {'clips': [*RECHECK['clips'], {'clip': 4, 'went_in': True, 'shooter': 'WHITE-1', 'points': 2}]}
+    model = Model(VIDEO_ROSTER, plays, recheck)
+    draft, _ = run_all(Storage(game()), model)
+    asked = text_of(model.asked[2])
+    assert 'Clip 4:' in asked and 'Clip 5:' not in asked
+    assert sum(1 for p in model.asked[2] if 'file_data' in p) == 4
+    off = next(p for p in draft['plays'] if p['videoSec'] == 190.0)  # still in the draft, for a person to name
+    assert off['offCamera'] is True and off['type'] == 'insideMade' and off['code'] is None
