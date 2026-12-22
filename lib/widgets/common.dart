@@ -15,6 +15,9 @@ class PlayerAvatar extends StatelessWidget {
   /// Optional colored ring (e.g. team color).
   final Color? ring;
 
+  /// How thick the player's color is around a photo: easy to see on the smallest avatars, not heavy on big ones.
+  static double photoBand(double size) => (size * 0.1).clamp(2.5, 7.0);
+
   @override
   Widget build(BuildContext context) {
     // Rebuild when a photo is added, e.g. synced down from the cloud.
@@ -27,12 +30,19 @@ class PlayerAvatar extends StatelessWidget {
     final color = p?.color ?? Colors.grey;
     Widget inner;
     if (photo != null) {
-      inner = ClipOval(
-        child: Image(
-          image: ResizeImage(photo, width: (size * 3).round()),
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
+      // A photo hides the color that says which team someone is on, so it goes around the photo instead.
+      final band = photoBand(size);
+      inner = Container(
+        width: size,
+        height: size,
+        padding: EdgeInsets.all(band),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+        child: ClipOval(
+          child: Image(
+            image: ResizeImage(photo, width: (size * 3).round()),
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter, // the face, not the shirt, when the photo is tall
+          ),
         ),
       );
     } else if (p?.avatar != null) {
