@@ -125,8 +125,8 @@ def run_ai_job(event: firestore_fn.Event[firestore_fn.Change[firestore_fn.Docume
     if draft is not None:
         db.document(f'crews/{crew_id}/games/{game_id}').update(
             {'status': 'draft', 'aiDraft': draft, 'updatedAt': firestore.SERVER_TIMESTAMP})
-        ref.update({**cost, 'state': 'done', 'step': 'done', 'message': None, 'roster': None, 'plays': None,
-                    'answers': None})
+        # Keeps the full play-by-play and the close-up answers for grading; the roster is copied into the draft.
+        ref.update({**cost, 'state': 'done', 'step': 'done', 'message': None, 'roster': None})
         return
     ref.update({**cost, **result, 'state': 'queued', 'message': None})  # queues the next step
 

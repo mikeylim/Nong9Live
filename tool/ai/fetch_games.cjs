@@ -2,7 +2,8 @@
 // check-in photos.
 //
 //   NODE_PATH=tool/rules-test/node_modules node tool/ai/fetch_games.cjs <invite code> <YYYY-MM-DD>
-//   -> tool/ai/out/crew_<date>.json                 (git-ignored)
+//   -> tool/ai/out/crew_<date>.json                 (git-ignored; includes the games' AI jobs, with the full
+//                                                   play-by-play once a job is done)
 //   -> tool/ai/photos/<date>/<Name>_<front|back>.jpg (git-ignored; needs a login, below)
 //
 // Check-in photos are admins/scorekeepers only. With a scorekeeper login in
@@ -60,9 +61,14 @@ const email = login && (login.includes('@') ? login : `${login.toLowerCase()}@no
       const teams = await all('teams');
       const days = (await all('gameDays')).filter((d) => d.date.startsWith(date));
       const games = (await all('games')).filter((g) => days.some((d) => d.id === g.gameDayId));
+      const aiJobs = [];
+      for (const g of games) {
+        const j = (await getDoc(doc(db, `crews/${crew}/aiJobs/${g.id}`))).data();
+        if (j) aiJobs.push({ ...j, gameId: g.id, number: g.number });
+      }
       const out = path.join(root, `tool/ai/out/crew_${date}.json`);
       fs.mkdirSync(path.dirname(out), { recursive: true });
-      fs.writeFileSync(out, JSON.stringify({ crewName: inv.crewName, players, teams, days, games }, null, 1));
+      fs.writeFileSync(out, JSON.stringify({ crewName: inv.crewName, players, teams, days, games, aiJobs }, null, 1));
       const names = Object.fromEntries(players.map((p) => [p.id, p.name]));
       console.log(`${inv.crewName}: ${days.length} run(s) on ${date}`);
       for (const t of teams.filter((t) => !t.archived)) {
@@ -72,6 +78,8 @@ const email = login && (login.includes('@') ? login : `${login.toLowerCase()}@no
         console.log(`  game ${g.number} (${g.status}, ${g.events.length} plays): ` +
           g.teams.map((t) => `${t.name}: ${t.playerIds.map((i) => names[i] || '?').join(', ')}`).join('  vs  '));
         for (const v of g.videos || []) console.log(`    video: ${v.url}${v.title ? ` (${v.title})` : ''}`);
+        const j = aiJobs.find((x) => x.gameId === g.id);
+        if (j) console.log(`    AI job: ${j.state}${j.plays ? `, ${(j.plays.events || []).length} AI plays kept` : ''}`);
       }
       console.log('saved', path.relative(root, out));
 

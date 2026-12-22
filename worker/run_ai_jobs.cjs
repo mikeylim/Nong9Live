@@ -140,8 +140,10 @@ async function runJob(crew, ref, job) {
       lastError: deleteField() };
     if (result.draft) {
       await updateDoc(gameRef, { status: 'draft', aiDraft: result.draft, updatedAt: serverTimestamp() });
+      // The full play-by-play (rebounds, steals, blocks...) and the close-up answers stay with the job, for
+      // grading against answer sheets; the draft only has the baskets. The roster is copied into the draft.
       await updateDoc(ref, { ...cost, state: 'done', step: 'done', message: null, roster: deleteField(),
-        plays: deleteField(), answers: deleteField(), updatedAt: serverTimestamp() });
+        updatedAt: serverTimestamp() });
       console.log(`  ${step}: draft written`);
       return 'done';
     }
