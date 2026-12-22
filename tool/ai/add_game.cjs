@@ -14,6 +14,7 @@
 // the final score, or the run already has a game with that number. The game is finished (it counts in the stats),
 // and its video is synced so each basket's link opens at its time on the sheet. Real tip-off times aren't known,
 // so games are placed 12 minutes apart from 20:00 ("start": "21:25" sets it instead).
+// A game ends 2 seconds after its last basket; "end": "07:05" (video time) sets it, e.g. for a game ended on time.
 // With --ai the sheet needs no baskets or final score: the game is added as a draft and its "Make stats with AI" job
 // is queued, as the app does (run worker/run_ai_jobs.cjs to start it now). Games over two videos can't use --ai.
 // Needs NONG9_STATS_LOGIN / NONG9_STATS_PASSWORD (a scorekeeper login) in .env.
@@ -119,7 +120,7 @@ function build(sheet, players, teams, day) {
     id, gameDayId: day.id, number: sheet.number, teams: sides,
     rules: { scoring: 'standard', targetScore: sheet.to || 11, winByTwo: false, minutes: null },
     status: forAi ? 'draft' : 'finished', createdAt: local(start), startedAt: local(start),
-    endedAt: forAi ? null : local(new Date(last + 2000)),
+    endedAt: forAi ? null : local(new Date(sheet.end ? momentOf({ t: sheet.end, part: parts.length }) : last + 2000)),
     clockRemainingMs: null, clockStartedAt: null, mvpOverrideId: null,
     videos,
     events,
