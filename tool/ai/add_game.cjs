@@ -17,6 +17,8 @@
 // A game ends 2 seconds after its last basket; "end": "07:05" (video time) sets it, e.g. for a game ended on time.
 // With --ai the sheet needs no baskets or final score: the game is added as a draft and its "Make stats with AI" job
 // is queued, as the app does (run worker/run_ai_jobs.cjs to start it now). Games over two videos can't use --ai.
+// With --finish-draft a sheet may fill in a game that is already there as an AI draft with no plays yet: the game
+// is finished from the sheet and its AI job is cancelled.
 // Needs NONG9_STATS_LOGIN / NONG9_STATS_PASSWORD (a scorekeeper login) in .env.
 const fs = require('fs');
 const path = require('path');
@@ -29,6 +31,7 @@ const root = path.resolve(__dirname, '../..');
 const argv = process.argv.slice(2);
 const apply = argv.includes('--apply');
 const forAi = argv.includes('--ai');
+const finishDraft = argv.includes('--finish-draft');
 const code = argv[argv.indexOf('--code') + 1];
 const files = argv.filter((a) => a.endsWith('.json'));
 if (!files.length || !argv.includes('--code')) {
@@ -57,7 +60,7 @@ const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDat
 const secs = (t) => t.split(':').reduce((a, x) => a * 60 + Number(x), 0);
 const key = (s) => String(s).toLowerCase().replace(/\s+/g, '');
 
-function build(sheet, players, teams, day) {
+function build(sheet, players, teams, day, id = crypto.randomUUID()) {
   const find = (name) => {
     const want = key((sheet.aliases || {})[name] || name);
     const hit = players.filter((p) => key(p.name) === want);
@@ -79,7 +82,6 @@ function build(sheet, players, teams, day) {
     return anchors[part] + (secs(b.t) + extra) * 1000;
   };
   const at = (b, extra) => local(new Date(momentOf(b, extra)));
-  const id = crypto.randomUUID();
   const sides = sheet.sides.map((s) => {
     const team = teams.find((t) => t.name === s.team);
     if (!team) throw new Error(`no team called "${s.team}" in the app`);
@@ -147,10 +149,16 @@ function build(sheet, players, teams, day) {
       const onDate = days.filter((d) => d.date.startsWith(sheet.date));
       if (onDate.length !== 1) throw new Error(`expected one run on ${sheet.date}, found ${onDate.length}`);
       const day = onDate[0];
-      if (games.some((g) => g.gameDayId === day.id && g.number === sheet.number)) {
+      const there = games.find((g) => g.gameDayId === day.id && g.number === sheet.number);
+      const fill = finishDraft && !forAi && there?.status === 'draft' && !(there.events || []).length && !there.aiDraft;
+      if (there && !fill) {
         throw new Error(`the ${sheet.date} run already has a Game ${sheet.number}; nothing was added`);
       }
-      const g = build(sheet, players, teams, day);
+      const g = build(sheet, players, teams, day, there?.id);
+      if (fill) {
+        console.log(`  finishes the waiting AI draft of Game ${sheet.number} and cancels its AI job`);
+        batch.delete(doc(db, `${base}/aiJobs/${g.id}`));
+      }
       games.push(g);
       console.log(`${sheet.date} Game ${g.number}${forAi ? ' (AI draft)' : ''}: ${g.teams.map((t, i) => `${t.name} (${sheet.sides[i].shirt})${forAi ? '' : ` ${sheet.final_score[sheet.sides[i].shirt]}`}`).join(' - ')}`);
       g.teams.forEach((t) => {
