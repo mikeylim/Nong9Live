@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../data/app_store.dart';
 import '../../data/photo_store.dart';
 import '../../logic/format.dart';
+import '../../logic/play_style.dart';
 import '../../logic/stats.dart';
 import '../../models/player.dart';
 import '../../theme/app_theme.dart';
@@ -31,7 +32,9 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
     final stats = context.read<StatsEngine>();
     final p = store.player(widget.playerId);
     if (p == null) {
-      return const Scaffold(body: EmptyState(emoji: '🤷', title: 'Player not found'));
+      return const Scaffold(
+        body: EmptyState(emoji: '🤷', title: 'Player not found'),
+      );
     }
     final line = stats.career(p.id, range: _range);
     final log = stats.gameLog(p.id, range: _range);
@@ -39,6 +42,10 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
     final streak = stats.streak(p.id);
     final mates = stats.teammates(p.id);
     final cs = Theme.of(context).colorScheme;
+    // Always from every game, whatever period the stats above show.
+    final styles = CrewStyles(stats);
+    final style = styles.of(p.id);
+    final careerGames = stats.career(p.id).gp;
 
     int high(int Function(StatLine) f) => log.fold<int>(0, (m, l) => f(l.line) > m ? f(l.line) : m);
 
@@ -106,10 +113,8 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
                       title: Text(team.name, style: const TextStyle(fontWeight: FontWeight.w800)),
                       subtitle: Text('Team · ${stats.teamRecord(team).label}'),
                       trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => TeamScreen(teamId: team.id)),
-                      ),
+                      onTap: () =>
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => TeamScreen(teamId: team.id))),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -134,7 +139,7 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
                     ),
                   )
                 else ...[
-                  _statGrid(line),
+                  _statGrid(line, extras: store.settings.trackExtras),
                   const SizedBox(height: 10),
                   _badges(context, line, streak, high),
                 ],
@@ -142,11 +147,11 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
                   const SectionHeader('Points per game', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
                   _PointsChart(log: log.take(20).toList().reversed.toList()),
                 ],
-                const SectionHeader('Attributes', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
-                _AttributesCard(player: p),
-                if (p.strengths.isNotEmpty || p.weaknesses.isNotEmpty) ...[
+                const SectionHeader('Play style', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
+                _PlayStyleCard(styles: styles, style: style, games: careerGames),
+                if ((style?.tags.isNotEmpty ?? false) || p.strengths.isNotEmpty || p.weaknesses.isNotEmpty) ...[
                   const SectionHeader('Scouting report', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
-                  _ScoutingCard(player: p),
+                  _ScoutingCard(player: p, tags: style?.tags ?? const []),
                 ],
                 if (p.bio?.isNotEmpty == true) ...[
                   const SectionHeader('About', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
@@ -201,17 +206,28 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
     );
   }
 
-  Widget _statGrid(StatLine l) {
+  Widget _statGrid(StatLine l, {required bool extras}) {
+    // Percentages mean nothing until misses are logged too: with only makes they'd all read 100%.
+    final misses = l.fga > l.fgm || l.fta > l.ftm;
     final boxes = [
       StatBox(label: 'PPG', value: formatAvg(l.per(l.pts)), sub: '${l.pts} total', highlight: true),
-      StatBox(label: 'RPG', value: formatAvg(l.per(l.reb)), sub: '${l.reb} total'),
+      if (extras) StatBox(label: 'RPG', value: formatAvg(l.per(l.reb)), sub: '${l.reb} total'),
       StatBox(label: 'APG', value: formatAvg(l.per(l.ast)), sub: '${l.ast} total'),
       StatBox(label: 'Record', value: '${l.wins}-${l.losses}', sub: '${formatPct(l.winPct)} wins'),
-      StatBox(label: 'SPG', value: formatAvg(l.per(l.stl))),
-      StatBox(label: 'BPG', value: formatAvg(l.per(l.blk))),
-      StatBox(label: 'FG%', value: formatPct(l.fgPct), sub: '${l.fgm}/${l.fga}'),
-      StatBox(label: '3P%', value: formatPct(l.outPct), sub: '${l.outM}/${l.outA}'),
-      StatBox(label: 'FT%', value: formatPct(l.ftPct), sub: '${l.ftm}/${l.fta}'),
+      if (extras) ...[
+        StatBox(label: 'SPG', value: formatAvg(l.per(l.stl)), sub: '${l.stl} total'),
+        StatBox(label: 'BPG', value: formatAvg(l.per(l.blk)), sub: '${l.blk} total'),
+      ],
+      if (misses) ...[
+        StatBox(label: 'FG%', value: formatPct(l.fgPct), sub: '${l.fgm}/${l.fga}'),
+        StatBox(label: '3P%', value: formatPct(l.outPct), sub: '${l.outM}/${l.outA}'),
+        StatBox(label: 'FT%', value: formatPct(l.ftPct), sub: '${l.ftm}/${l.fta}'),
+        StatBox(label: 'GP', value: '${l.gp}', sub: l.gp == 1 ? 'game' : 'games'),
+      ] else ...[
+        StatBox(label: '2PM', value: '${l.inM}', sub: 'twos made'),
+        StatBox(label: '3PM', value: '${l.outM}', sub: 'threes made'),
+        StatBox(label: 'GP', value: '${l.gp}', sub: l.gp == 1 ? 'game' : 'games'),
+      ],
     ];
     return LayoutBuilder(
       builder: (context, c) {
@@ -228,7 +244,6 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
 
   Widget _badges(BuildContext context, StatLine l, String? streak, int Function(int Function(StatLine)) high) {
     final chips = <(String, String)>[
-      ('📅', '${l.gp} games'),
       if (streak != null && streak.startsWith('W') && streak != 'W1') ('🔥', '$streak streak'),
       if (streak != null && streak.startsWith('L') && streak != 'L1') ('🥶', '$streak skid'),
       if (high((x) => x.pts) > 0) ('🏀', 'High ${high((x) => x.pts)} pts'),
@@ -289,8 +304,6 @@ class _Hero extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        OvrBadge(overall: p.overall, size: 1.1, onColor: true),
-                        const SizedBox(height: 6),
                         Text(
                           p.name,
                           maxLines: 2,
@@ -354,73 +367,125 @@ class _PointsChart extends StatelessWidget {
     final series = chartSeriesColor(Theme.of(context).brightness);
     final maxPts = log.map((l) => l.line.pts).fold<int>(0, (a, b) => a > b ? a : b);
     final top = ((maxPts / 5).ceil() * 5).clamp(5, 200).toDouble();
+    // Several games a night: each night gets one date, centered under its games.
+    final nights = <(int, int)>[];
+    for (var i = 0; i < log.length; i++) {
+      if (i > 0 && DateUtils.isSameDay(log[i].date, log[i - 1].date)) {
+        nights.last = (nights.last.$1, i);
+      } else {
+        nights.add((i, i));
+      }
+    }
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(8, 20, 20, 12),
         child: SizedBox(
-          height: 180,
-          child: LineChart(
-            LineChartData(
-              minY: 0,
-              maxY: top,
-              minX: 0,
-              maxX: (log.length - 1).toDouble(),
-              gridData: FlGridData(
-                drawVerticalLine: false,
-                horizontalInterval: top <= 10 ? 2 : 5,
-                getDrawingHorizontalLine: (_) => FlLine(color: cs.outlineVariant, strokeWidth: 1),
-              ),
-              borderData: FlBorderData(show: false),
-              titlesData: FlTitlesData(
-                topTitles: const AxisTitles(),
-                rightTitles: const AxisTitles(),
-                bottomTitles: const AxisTitles(),
-                leftTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: 30,
-                    interval: top <= 10 ? 2 : 5,
-                    getTitlesWidget: (v, meta) => SideTitleWidget(
-                      meta: meta,
-                      child: Text('${v.toInt()}', style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+          height: 204,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // Where the dates go (in games from the left), newest first so the latest always shows; a date that would
+              // run into the next one is left out.
+              final step = (box.maxWidth - 30) / (log.length - 1);
+              final dates = <double, String>{};
+              for (final (first, last) in nights.reversed) {
+                final x = (first + last) / 2;
+                if (dates.isEmpty || (dates.keys.last - x) * step >= 46) dates[x] = formatDayShort(log[first].date);
+              }
+              return LineChart(
+                LineChartData(
+                  minY: 0,
+                  maxY: top,
+                  minX: 0,
+                  maxX: (log.length - 1).toDouble(),
+                  gridData: FlGridData(
+                    drawVerticalLine: false,
+                    horizontalInterval: top <= 10 ? 2 : 5,
+                    getDrawingHorizontalLine: (_) => FlLine(color: cs.outlineVariant, strokeWidth: 1),
+                  ),
+                  borderData: FlBorderData(show: false),
+                  extraLinesData: ExtraLinesData(
+                    verticalLines: [
+                      for (final (first, _) in nights.skip(1))
+                        VerticalLine(x: first - 0.5, color: cs.outline, strokeWidth: 1, dashArray: [4, 4]),
+                    ],
+                  ),
+                  titlesData: FlTitlesData(
+                    topTitles: const AxisTitles(),
+                    rightTitles: const AxisTitles(),
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 24,
+                        interval: 0.5,
+                        getTitlesWidget: (v, meta) => dates[v] == null
+                            ? const SizedBox.shrink()
+                            : SideTitleWidget(
+                                meta: meta,
+                                fitInside: SideTitleFitInsideData.fromTitleMeta(meta, distanceFromEdge: 0),
+                                child: Text(
+                                  dates[v]!,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                      ),
+                    ),
+                    leftTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 30,
+                        interval: top <= 10 ? 2 : 5,
+                        getTitlesWidget: (v, meta) => SideTitleWidget(
+                          meta: meta,
+                          child: Text('${v.toInt()}', style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-              lineTouchData: LineTouchData(
-                touchTooltipData: LineTouchTooltipData(
-                  getTooltipColor: (_) => cs.inverseSurface,
-                  getTooltipItems: (spots) => [
-                    for (final s in spots)
-                      LineTooltipItem(
-                        '${log[s.x.toInt()].line.pts} pts\n${formatDayShort(log[s.x.toInt()].when)}',
-                        TextStyle(color: cs.onInverseSurface, fontWeight: FontWeight.w700, fontSize: 12),
+                  lineTouchData: LineTouchData(
+                    touchTooltipData: LineTouchTooltipData(
+                      getTooltipColor: (_) => cs.inverseSurface,
+                      getTooltipItems: (spots) => [
+                        for (final s in spots)
+                          LineTooltipItem(
+                            '${log[s.x.toInt()].line.pts} pts\n'
+                            '${formatDayShort(log[s.x.toInt()].date)} · ${log[s.x.toInt()].game.title}',
+                            TextStyle(color: cs.onInverseSurface, fontWeight: FontWeight.w700, fontSize: 12),
+                          ),
+                      ],
+                    ),
+                  ),
+                  lineBarsData: [
+                    LineChartBarData(
+                      spots: [for (var i = 0; i < log.length; i++) FlSpot(i.toDouble(), log[i].line.pts.toDouble())],
+                      isCurved: true,
+                      preventCurveOverShooting: true,
+                      color: series,
+                      barWidth: 2,
+                      dotData: FlDotData(
+                        getDotPainter: (s, _, _, _) => FlDotCirclePainter(
+                          radius: 4,
+                          color: series,
+                          strokeWidth: 2,
+                          strokeColor: cs.surfaceContainer,
+                        ),
                       ),
+                      belowBarData: BarAreaData(
+                        show: true,
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [series.withValues(alpha: 0.22), series.withValues(alpha: 0)],
+                        ),
+                      ),
+                    ),
                   ],
                 ),
-              ),
-              lineBarsData: [
-                LineChartBarData(
-                  spots: [for (var i = 0; i < log.length; i++) FlSpot(i.toDouble(), log[i].line.pts.toDouble())],
-                  isCurved: true,
-                  preventCurveOverShooting: true,
-                  color: series,
-                  barWidth: 2,
-                  dotData: FlDotData(
-                    getDotPainter: (s, _, _, _) =>
-                        FlDotCirclePainter(radius: 4, color: series, strokeWidth: 2, strokeColor: cs.surfaceContainer),
-                  ),
-                  belowBarData: BarAreaData(
-                    show: true,
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [series.withValues(alpha: 0.22), series.withValues(alpha: 0)],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              );
+            },
           ),
         ),
       ),
@@ -428,82 +493,118 @@ class _PointsChart extends StatelessWidget {
   }
 }
 
-class _AttributesCard extends StatelessWidget {
-  const _AttributesCard({required this.player});
-  final Player player;
+/// Where the player stands in the crew, from recorded games only.
+class _PlayStyleCard extends StatelessWidget {
+  const _PlayStyleCard({required this.styles, required this.style, required this.games});
+  final CrewStyles styles;
+  final PlayStyle? style;
+  final int games;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final series = chartSeriesColor(Theme.of(context).brightness);
-    final attrs = Attribute.values;
+    final s = style;
+    if (s == null) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            'Works itself out from the stats after ${styles.minGames} games ($games so far).',
+            style: TextStyle(color: cs.onSurfaceVariant),
+          ),
+        ),
+      );
+    }
+    final axes = styles.axes;
+    RadarDataSet bound(double v) => RadarDataSet(
+      dataEntries: [for (final _ in axes) RadarEntry(value: v)],
+      fillColor: Colors.transparent,
+      borderColor: Colors.transparent,
+      entryRadius: 0,
+    );
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 16, 16, 16),
-        child: Row(
+        padding: const EdgeInsets.fromLTRB(12, 16, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              flex: 5,
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: RadarChart(
-                  RadarChartData(
-                    radarShape: RadarShape.polygon,
-                    dataSets: [
-                      RadarDataSet(
-                        dataEntries: [for (final a in attrs) RadarEntry(value: (player.ratings[a] ?? 5).toDouble())],
-                        fillColor: series.withValues(alpha: 0.25),
-                        borderColor: series,
-                        borderWidth: 2,
-                        entryRadius: 4,
-                      ),
-                      // Invisible bounds so the scale is always 0..10.
-                      RadarDataSet(
-                        dataEntries: [for (final _ in attrs) const RadarEntry(value: 10)],
-                        fillColor: Colors.transparent,
-                        borderColor: Colors.transparent,
-                        entryRadius: 0,
-                      ),
-                      RadarDataSet(
-                        dataEntries: [for (final _ in attrs) const RadarEntry(value: 0)],
-                        fillColor: Colors.transparent,
-                        borderColor: Colors.transparent,
-                        entryRadius: 0,
-                      ),
-                    ],
-                    radarBackgroundColor: Colors.transparent,
-                    radarBorderData: BorderSide(color: cs.outline, width: 1),
-                    gridBorderData: BorderSide(color: cs.outlineVariant, width: 1),
-                    tickBorderData: BorderSide(color: cs.outlineVariant, width: 1),
-                    tickCount: 4,
-                    ticksTextStyle: const TextStyle(color: Colors.transparent, fontSize: 1),
-                    titleTextStyle: TextStyle(color: cs.onSurfaceVariant, fontSize: 11, fontWeight: FontWeight.w800),
-                    titlePositionPercentageOffset: 0.12,
-                    getTitle: (i, _) => RadarChartTitle(text: attrs[i].short),
-                    radarTouchData: RadarTouchData(enabled: false),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 4,
-              child: Column(
-                children: [
-                  for (final a in attrs)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(a.label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+            Row(
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: RadarChart(
+                      RadarChartData(
+                        radarShape: RadarShape.polygon,
+                        dataSets: [
+                          RadarDataSet(
+                            dataEntries: [for (final a in axes) RadarEntry(value: s.levels[a]!)],
+                            fillColor: series.withValues(alpha: 0.25),
+                            borderColor: series,
+                            borderWidth: 2,
+                            entryRadius: 4,
                           ),
-                          Text('${player.ratings[a] ?? 5}', style: scoreStyle(18, weight: FontWeight.w800)),
+                          // Invisible bounds so the scale is always 0..10.
+                          bound(10),
+                          bound(0),
                         ],
+                        radarBackgroundColor: Colors.transparent,
+                        radarBorderData: BorderSide(color: cs.outline, width: 1),
+                        gridBorderData: BorderSide(color: cs.outlineVariant, width: 1),
+                        tickBorderData: BorderSide(color: cs.outlineVariant, width: 1),
+                        tickCount: 4,
+                        ticksTextStyle: const TextStyle(color: Colors.transparent, fontSize: 1),
+                        titleTextStyle: TextStyle(
+                          color: cs.onSurfaceVariant,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                        titlePositionPercentageOffset: 0.12,
+                        getTitle: (i, _) => RadarChartTitle(text: axes[i].short),
+                        radarTouchData: RadarTouchData(enabled: false),
                       ),
                     ),
-                ],
-              ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 5,
+                  child: Column(
+                    children: [
+                      for (final a in axes)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  s.leads.contains(a) ? '${a.label} 👑' : a.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                a == StyleAxis.winning ? a.text(s.line) : formatAvg(a.valueOf(s.line)),
+                                style: scoreStyle(18, weight: FontWeight.w800),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Per game, from $games games. The outer edge is the best in the crew (👑). '
+              "${axes.contains(StyleAxis.defense) ? 'Hustle' : 'Defense, hustle'} and missed shots aren't recorded, "
+              "so they don't show here.",
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
             ),
           ],
         ),
@@ -513,8 +614,11 @@ class _AttributesCard extends StatelessWidget {
 }
 
 class _ScoutingCard extends StatelessWidget {
-  const _ScoutingCard({required this.player});
+  const _ScoutingCard({required this.player, required this.tags});
   final Player player;
+
+  /// What the numbers say; the player's own strengths and weaknesses are typed in by the crew.
+  final List<StyleTag> tags;
 
   @override
   Widget build(BuildContext context) {
@@ -555,6 +659,33 @@ class _ScoutingCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (tags.isNotEmpty) ...[
+              const Row(
+                children: [
+                  Icon(Icons.insights_rounded, color: AppColors.orange, size: 18),
+                  SizedBox(width: 6),
+                  Text(
+                    'What the numbers say',
+                    style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.orange),
+                  ),
+                ],
+              ),
+              for (final t in tags)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(t.label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                      Text(
+                        t.why,
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              if (player.strengths.isNotEmpty || player.weaknesses.isNotEmpty) const SizedBox(height: 16),
+            ],
             if (player.strengths.isNotEmpty)
               group('Strengths', Icons.trending_up_rounded, AppColors.win, player.strengths),
             if (player.strengths.isNotEmpty && player.weaknesses.isNotEmpty) const SizedBox(height: 16),
@@ -604,14 +735,21 @@ class _GameLogRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${formatDayShort(line.when)} · ${line.game.title}',
+                    '${formatDayShort(line.date)} · ${line.game.title}',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   Row(
                     children: [
                       TeamSwatch(color: team.color, size: 10),
                       const SizedBox(width: 4),
-                      Text('${team.name} $mine-$theirs', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5)),
+                      Flexible(
+                        child: Text(
+                          '${team.name} $mine-$theirs',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5),
+                        ),
+                      ),
                     ],
                   ),
                 ],
@@ -628,14 +766,16 @@ class _GameLogRow extends StatelessWidget {
                     text: ' pts  ',
                     style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                   ),
-                  TextSpan(
-                    text: '${l.reb}',
-                    style: scoreStyle(17, weight: FontWeight.w800),
-                  ),
-                  TextSpan(
-                    text: ' reb  ',
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                  ),
+                  if (context.read<AppStore>().settings.trackExtras) ...[
+                    TextSpan(
+                      text: '${l.reb}',
+                      style: scoreStyle(17, weight: FontWeight.w800),
+                    ),
+                    TextSpan(
+                      text: ' reb  ',
+                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                    ),
+                  ],
                   TextSpan(
                     text: '${l.ast}',
                     style: scoreStyle(17, weight: FontWeight.w800),

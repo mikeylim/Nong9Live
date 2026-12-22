@@ -19,7 +19,10 @@ enum PlayerSort {
   assists('APG', StatCategory.assists),
   winPct('WIN%', StatCategory.winPct),
   wins('W', StatCategory.wins),
-  threes('3PM', StatCategory.threes);
+  threes('3PM', StatCategory.threes),
+  rebounds('RPG', StatCategory.rebounds),
+  steals('SPG', StatCategory.steals),
+  blocks('BPG', StatCategory.blocks);
 
   const PlayerSort(this.label, [this.stat]);
   final String label;
@@ -84,6 +87,11 @@ class _PlayersScreenState extends State<PlayersScreen> {
         .toList();
     final hasArchived = store.allPlayers.any((p) => p.archived);
     final minGames = store.settings.minGamesForLeaders;
+    final sorts = [
+      for (final s in PlayerSort.values)
+        if (store.settings.trackExtras || !(s.stat?.isExtra ?? false)) s,
+    ];
+    if (!sorts.contains(_sort)) _sort = PlayerSort.name;
     final stat = _sort.stat;
     final someUnder = stat != null && !stat.isTotal && players.any((p) => stats.career(p.id).gp < minGames);
 
@@ -169,10 +177,10 @@ class _PlayersScreenState extends State<PlayersScreen> {
                     child: ListView.separated(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       scrollDirection: Axis.horizontal,
-                      itemCount: PlayerSort.values.length,
+                      itemCount: sorts.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 8),
                       itemBuilder: (_, i) {
-                        final s = PlayerSort.values[i];
+                        final s = sorts[i];
                         return ChoiceChip(
                           label: Text(s.label),
                           selected: s == _sort,
@@ -228,7 +236,10 @@ class _PlayerCard extends StatelessWidget {
   List<StatCategory> get _shown => [
     StatCategory.points,
     StatCategory.assists,
-    if (sortedBy == StatCategory.wins || sortedBy == StatCategory.threes) sortedBy! else StatCategory.winPct,
+    if (sortedBy == null || sortedBy == StatCategory.points || sortedBy == StatCategory.assists)
+      StatCategory.winPct
+    else
+      sortedBy!,
   ];
 
   @override
@@ -268,7 +279,6 @@ class _PlayerCard extends StatelessWidget {
                           style: scoreStyle(40, color: Colors.white.withValues(alpha: 0.35)),
                         ),
                       ),
-                    Positioned(left: 10, top: 8, child: OvrBadge(overall: p.overall, size: 0.85, onColor: true)),
                     Align(
                       alignment: Alignment.bottomCenter,
                       child: PlayerAvatar(player: p, size: 64, ring: cs.surfaceContainer),

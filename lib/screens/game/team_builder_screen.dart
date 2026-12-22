@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/app_store.dart';
+import '../../logic/format.dart';
+import '../../logic/play_style.dart';
 import '../../logic/stats.dart';
 import '../../logic/team_balancer.dart';
 import '../../models/game.dart';
@@ -236,6 +238,7 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
 
   void _makeTeams({required bool balanced}) {
     final pool = _pool;
+    final strengthOf = CrewStyles(context.read<StatsEngine>()).strength;
     setState(() {
       for (var i = 0; i < 2; i++) {
         if (!_locked[i]) _teams[i].teamId = null;
@@ -249,8 +252,8 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
         final other = 1 - lockedIdx;
         List<Player> chosen;
         if (balanced) {
-          final target = TeamBalancer.totalStrength(keep.map(_store.player).whereType<Player>());
-          chosen = _closestSubset(_prioritized(bench, min(bench.length, size + 2)), size, target);
+          final target = TeamBalancer.totalStrength(keep.map(_store.player).whereType<Player>(), strengthOf);
+          chosen = _closestSubset(_prioritized(bench, min(bench.length, size + 2)), size, target, strengthOf);
         } else {
           chosen = _prioritized(bench, size);
         }
@@ -258,20 +261,20 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
         return;
       }
       final chosen = _prioritized(pool, min(pool.length, _size * 2));
-      final split = balanced ? TeamBalancer.balance(chosen, _rng) : TeamBalancer.random(chosen, _rng);
+      final split = balanced ? TeamBalancer.balance(chosen, _rng, strengthOf: strengthOf) : TeamBalancer.random(chosen, _rng);
       _teams[0].playerIds = split[0];
       _teams[1].playerIds = split[1];
     });
   }
 
   /// Subset of [cands] of size [k] whose total strength is closest to [target].
-  List<Player> _closestSubset(List<Player> cands, int k, double target) {
+  List<Player> _closestSubset(List<Player> cands, int k, double target, double Function(Player) strengthOf) {
     if (cands.length <= k) return cands;
     List<Player>? best;
     var bestDiff = double.infinity;
     void search(int start, List<Player> acc) {
       if (acc.length == k) {
-        final d = (TeamBalancer.totalStrength(acc) - target).abs() + _rng.nextDouble() * 0.2;
+        final d = (TeamBalancer.totalStrength(acc, strengthOf) - target).abs() + _rng.nextDouble() * 0.2;
         if (d < bestDiff) {
           bestDiff = d;
           best = [...acc];
@@ -488,7 +491,7 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
             padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
             child: Text(
               'Tap a player to move them: bench → ${_teams[0].name} → ${_teams[1].name}. '
-              'Balance uses player ratings; whoever has played the fewest games today gets in first.',
+              'Balance uses points, assists and win rate; whoever has played the fewest games today gets in first.',
               style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
             ),
           ),
@@ -551,7 +554,6 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
     final t = _teams[i];
     final cs = Theme.of(context).colorScheme;
     final players = t.playerIds.map(_store.player).whereType<Player>().toList();
-    final avg = players.isEmpty ? 0 : players.map((p) => p.overall).reduce((a, b) => a + b) / players.length;
     final here = _here;
     final missing = _store.team(t.teamId)?.playerIds.where((id) => !here.contains(id)).length ?? 0;
     return Card(
@@ -603,7 +605,7 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
                     ],
                   ),
                   Text(
-                    '${players.length} players${players.isEmpty ? '' : ' · avg ${avg.round()}'}'
+                    '${players.length} players'
                     '${missing > 0 ? ' · $missing not here' : ''}',
                     style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13, fontWeight: FontWeight.w600),
                   ),
@@ -617,6 +619,7 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
   }
 
   Widget _playerRow(Player p, int gamesToday) {
+    final career = context.read<StatsEngine>().career(p.id);
     final t = _teamOf(p.id);
     final cs = Theme.of(context).colorScheme;
     Widget dot(int i) {
@@ -691,8 +694,12 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
                             text: '${p.positionLabel}  ',
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
-                        TextSpan(text: 'OVR ${p.overall}'),
-                        if (gamesToday > 0) TextSpan(text: '  · played $gamesToday'),
+                        TextSpan(
+                          text: [
+                            if (career.gp > 0) '${formatAvg(career.per(career.pts))} PPG',
+                            if (gamesToday > 0) 'played $gamesToday today',
+                          ].join(' · '),
+                        ),
                       ],
                     ),
                     maxLines: 1,

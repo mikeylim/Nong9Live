@@ -23,6 +23,10 @@ String formatAvg(double v) => v.toStringAsFixed(1);
 String madeAttempts(int m, int a) => '$m-$a';
 
 String formatDay(DateTime d) => DateFormat('EEE, MMM d').format(d);
+
+/// "Tue, Dec 15", with the year when it isn't this one.
+String formatDayYear(DateTime d, {DateTime? now}) =>
+    DateFormat(d.year == (now ?? DateTime.now()).year ? 'EEE, MMM d' : 'EEE, MMM d, y').format(d);
 String formatDayLong(DateTime d) => DateFormat('EEEE, MMMM d, y').format(d);
 String formatDayShort(DateTime d) => DateFormat('MMM d').format(d);
 String formatTime(DateTime d) => DateFormat('h:mm a').format(d);

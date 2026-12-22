@@ -15,6 +15,7 @@ class AppSettings {
     GameRules? defaultRules,
     this.lastLocation,
     this.minGamesForLeaders = 3,
+    this.trackExtras = false,
   }) : defaultRules = defaultRules ?? GameRules(targetScore: 21);
 
   String crewName;
@@ -39,12 +40,20 @@ class AppSettings {
   String? lastLocation;
   int minGamesForLeaders;
 
+  /// Whether the crew tracks rebounds, steals and blocks. Off: they're hidden everywhere and don't count towards
+  /// MVPs; anything already recorded is kept and comes back when it's turned on.
+  bool trackExtras;
+
+  /// Whether the scorer asks who got the rebound after a miss.
+  bool get asksRebound => trackExtras && askRebound;
+
   /// Settings the whole crew shares (synced to the cloud).
   Map<String, dynamic> crewJson() => {
         'crewName': crewName,
         'defaultRules': defaultRules.toJson(),
         'lastLocation': lastLocation,
         'minGamesForLeaders': minGamesForLeaders,
+        'trackExtras': trackExtras,
       };
 
   void applyCrewJson(Map<String, dynamic> j) {
@@ -54,6 +63,7 @@ class AppSettings {
     }
     if (j.containsKey('lastLocation')) lastLocation = j['lastLocation'] as String?;
     if (j['minGamesForLeaders'] is num) minGamesForLeaders = (j['minGamesForLeaders'] as num).toInt();
+    if (j['trackExtras'] is bool) trackExtras = j['trackExtras'] as bool;
   }
 
   /// Preferences that belong to this phone only (sounds, units, theme...).
@@ -88,6 +98,7 @@ class AppSettings {
         'defaultRules': defaultRules.toJson(),
         'lastLocation': lastLocation,
         'minGamesForLeaders': minGamesForLeaders,
+        'trackExtras': trackExtras,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
@@ -104,5 +115,6 @@ class AppSettings {
             : null,
         lastLocation: j['lastLocation'] as String?,
         minGamesForLeaders: (j['minGamesForLeaders'] as num?)?.toInt() ?? 3,
+        trackExtras: j['trackExtras'] as bool? ?? false,
       );
 }

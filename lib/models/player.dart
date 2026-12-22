@@ -12,7 +12,7 @@ enum Position {
   final String label;
 }
 
-/// The six attributes shown on the player card radar (1..10 each).
+/// Hand-set ratings (1..10 each) from before play styles were worked out from the stats.
 enum Attribute {
   shooting('Shooting', 'SHT'),
   finishing('Finishing', 'FIN'),
@@ -113,16 +113,8 @@ class Player {
 
   Color get color => Color(colorValue);
 
-  /// Overall rating on a 2K-style 40..99 scale, from the 1..10 attributes.
-  int get overall {
-    final avg = Attribute.values
-            .map((a) => ratings[a] ?? 5)
-            .fold<int>(0, (s, v) => s + v) /
-        Attribute.values.length;
-    return (40 + (avg - 1) / 9 * 59).round().clamp(40, 99);
-  }
-
-  /// Raw strength used by the team balancer.
+  /// Average of the hand-set [ratings], which the app no longer shows or asks for: play styles come from recorded
+  /// games (CrewStyles). Kept so nothing already saved is lost.
   double get strength =>
       Attribute.values.map((a) => ratings[a] ?? 5).fold<int>(0, (s, v) => s + v) /
       Attribute.values.length;

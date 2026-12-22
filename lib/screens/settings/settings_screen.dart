@@ -139,16 +139,17 @@ class SettingsScreen extends StatelessWidget {
                     save();
                   },
                 ),
-                SwitchListTile(
-                  secondary: const Icon(Icons.sports_basketball_outlined),
-                  title: const Text('Ask for rebounds', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('After a miss'),
-                  value: s.askRebound,
-                  onChanged: (v) {
-                    s.askRebound = v;
-                    save();
-                  },
-                ),
+                if (s.trackExtras)
+                  SwitchListTile(
+                    secondary: const Icon(Icons.sports_basketball_outlined),
+                    title: const Text('Ask for rebounds', style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: const Text('After a miss'),
+                    value: s.askRebound,
+                    onChanged: (v) {
+                      s.askRebound = v;
+                      save();
+                    },
+                  ),
                 SwitchListTile(
                   secondary: const Icon(Icons.light_mode_outlined),
                   title: const Text('Keep screen on', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -211,7 +212,23 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
-          const SectionHeader('Leaderboards', padding: EdgeInsets.fromLTRB(4, 20, 0, 8)),
+          const SectionHeader('Stats', padding: EdgeInsets.fromLTRB(4, 20, 0, 8)),
+          _ReadOnlyUnless(
+            store.canEdit,
+            child: Card(
+              child: SwitchListTile(
+                secondary: const Icon(Icons.query_stats_rounded),
+                title: const Text('Rebounds, steals & blocks', style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text('Track and show them everywhere, for the whole crew'),
+                value: s.trackExtras,
+                onChanged: (v) {
+                  s.trackExtras = v;
+                  save();
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           _ReadOnlyUnless(
             store.canEdit,
             child: Card(

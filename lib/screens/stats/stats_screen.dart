@@ -37,6 +37,8 @@ class _StatsScreenState extends State<StatsScreen> {
         ),
       );
     }
+    final cats = StatCategory.shown(extras: store.settings.trackExtras);
+    if (!cats.contains(_cat)) _cat = StatCategory.points;
     final rows = stats.leaders(_cat, range: _range);
     final records = stats.records(range: _range);
     final minGames = store.settings.minGamesForLeaders;
@@ -62,10 +64,10 @@ class _StatsScreenState extends State<StatsScreen> {
               child: ListView.separated(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 scrollDirection: Axis.horizontal,
-                itemCount: StatCategory.values.length,
+                itemCount: cats.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (_, i) {
-                  final c = StatCategory.values[i];
+                  final c = cats[i];
                   return ChoiceChip(
                     label: Text('${c.emoji} ${c.short}'),
                     selected: c == _cat,
@@ -131,7 +133,7 @@ class _StatsScreenState extends State<StatsScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
               child: Text(
-                'PPG, APG and WIN% need $minGames+ games. Change the minimum in Settings.',
+                'Averages and WIN% need $minGames+ games. Change the minimum in Settings.',
                 style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
               ),
             ),
@@ -159,7 +161,7 @@ class _StatsScreenState extends State<StatsScreen> {
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              '${r.player.displayName} · ${formatDayShort(r.gameLine.when)}',
+                              '${r.player.displayName} · ${formatDayShort(r.gameLine.date)}',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),

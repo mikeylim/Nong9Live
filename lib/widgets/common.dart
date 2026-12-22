@@ -177,44 +177,6 @@ class StatBox extends StatelessWidget {
   }
 }
 
-class OvrBadge extends StatelessWidget {
-  const OvrBadge({super.key, required this.overall, this.size = 1, this.onColor = false});
-  final int overall;
-  final double size;
-
-  /// Sitting on a colored header: use a dark backing so the tier color reads.
-  final bool onColor;
-
-  Color get _color {
-    if (overall >= 85) return AppColors.gold;
-    if (overall >= 75) return const Color(0xFF34D399);
-    if (overall >= 65) return const Color(0xFF60A5FA);
-    return const Color(0xFFA1A1AA);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 7 * size, vertical: 3 * size),
-      decoration: BoxDecoration(
-        color: onColor ? Colors.black.withValues(alpha: 0.55) : _color.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(8 * size),
-        border: Border.all(color: _color.withValues(alpha: onColor ? 0.9 : 0.6)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Text('$overall', style: scoreStyle(16 * size, color: _color, weight: FontWeight.w900)),
-          SizedBox(width: 3 * size),
-          Text('OVR', style: TextStyle(fontSize: 9 * size, fontWeight: FontWeight.w800, color: _color)),
-        ],
-      ),
-    );
-  }
-}
-
 class Pill extends StatelessWidget {
   const Pill(this.text, {super.key, required this.color, this.filled = false, this.icon});
   final String text;

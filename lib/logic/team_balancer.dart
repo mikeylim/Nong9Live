@@ -90,6 +90,6 @@ class TeamBalancer {
     ];
   }
 
-  static double totalStrength(Iterable<Player> players) =>
-      players.fold<double>(0, (sum, p) => sum + p.strength);
+  static double totalStrength(Iterable<Player> players, [double Function(Player)? strengthOf]) =>
+      players.fold<double>(0, (sum, p) => sum + (strengthOf?.call(p) ?? p.strength));
 }

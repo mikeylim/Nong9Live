@@ -66,6 +66,7 @@ void main() {
     });
 
     test('box score adds up and the winner gets the W', () {
+      store.settings.trackExtras = true;
       final three = s.log(jay, EventType.outsideMade);
       s.log(danny, EventType.assist, linkedId: three.id);
       s.log(jay, EventType.insideMade);

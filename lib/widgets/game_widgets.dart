@@ -67,7 +67,8 @@ class GameScoreCard extends StatelessWidget {
                     Text('MVP ', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: cs.onSurfaceVariant)),
                     Expanded(
                       child: Text(
-                        '${mvp.displayName} · ${mvpLine.pts} PTS · ${mvpLine.reb} REB · ${mvpLine.ast} AST',
+                        '${mvp.displayName} · ${mvpLine.pts} PTS · '
+                        '${store.settings.trackExtras ? '${mvpLine.reb} REB · ' : ''}${mvpLine.ast} AST',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
@@ -189,13 +190,13 @@ class BoxScoreTable extends StatelessWidget {
     final entries = box.players[team].entries.toList()
       ..sort((a, b) => b.value.pts.compareTo(a.value.pts));
     final totals = box.teamTotals[team];
+    final extras = store.settings.trackExtras;
 
     final cols = <(String, double, String Function(StatLine))>[
       ('PTS', 44, (l) => '${l.pts}'),
-      ('REB', 42, (l) => '${l.reb}'),
+      if (extras) ('REB', 42, (l) => '${l.reb}'),
       ('AST', 42, (l) => '${l.ast}'),
-      ('STL', 42, (l) => '${l.stl}'),
-      ('BLK', 42, (l) => '${l.blk}'),
+      if (extras) ...[('STL', 42, (l) => '${l.stl}'), ('BLK', 42, (l) => '${l.blk}')],
       ('TO', 38, (l) => '${l.tov}'),
       ('PF', 38, (l) => '${l.pf}'),
       ('FG', 56, (l) => '${l.fgm}-${l.fga}'),

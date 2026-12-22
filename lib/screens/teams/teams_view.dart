@@ -7,6 +7,7 @@ import '../../models/player.dart';
 import '../../models/team.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/standings_table.dart';
 import 'team_edit_screen.dart';
 import 'team_screen.dart';
 
@@ -52,7 +53,20 @@ class TeamsView extends StatelessWidget {
       children: [
         if (standings.any((r) => r.gp > 0)) ...[
           const SectionHeader('Standings', padding: EdgeInsets.fromLTRB(4, 8, 0, 6)),
-          _Standings(rows: standings),
+          StandingsTable(
+            rows: [
+              for (final r in standings)
+                StandingsRow(
+                  name: r.team.name,
+                  color: r.team.color,
+                  gp: r.gp,
+                  wins: r.wins,
+                  losses: r.losses,
+                  diff: r.diff,
+                  onTap: () => openTeam(context, r.team),
+                ),
+            ],
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
             child: Text(
@@ -230,84 +244,6 @@ class _TeamCard extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Standings extends StatelessWidget {
-  const _Standings({required this.rows});
-  final List<TeamRecord> rows;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    TextStyle head = TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: cs.onSurfaceVariant);
-    Widget cell(String s, {TextStyle? style}) => SizedBox(
-      width: 36,
-      child: Text(s, textAlign: TextAlign.right, style: style),
-    );
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: Row(
-                children: [
-                  Expanded(child: Text('TEAM', style: head)),
-                  cell('GP', style: head),
-                  cell('W', style: head),
-                  cell('L', style: head),
-                  cell('+/-', style: head),
-                ],
-              ),
-            ),
-            for (var i = 0; i < rows.length; i++)
-              InkWell(
-                onTap: () => openTeam(context, rows[i].team),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 22,
-                        child: Text(
-                          '${i + 1}',
-                          style: TextStyle(fontWeight: FontWeight.w800, color: cs.onSurfaceVariant),
-                        ),
-                      ),
-                      TeamSwatch(color: rows[i].team.color, size: 14),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          rows[i].team.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      cell('${rows[i].gp}'),
-                      cell('${rows[i].wins}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                      cell('${rows[i].losses}'),
-                      cell(
-                        rows[i].diff > 0 ? '+${rows[i].diff}' : '${rows[i].diff}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: rows[i].diff > 0
-                              ? AppColors.win
-                              : rows[i].diff < 0
-                              ? AppColors.loss
-                              : null,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
         ),
       ),
     );

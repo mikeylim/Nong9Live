@@ -257,7 +257,7 @@ class _LiveGameScreenState extends State<_LiveGameView> {
       if (type == null || !mounted) return;
       final e = _record(team, p, type, airball: true);
       _feedback(e, p);
-      if (settings.askRebound) await _askRebound(e);
+      if (settings.asksRebound) await _askRebound(e);
       return;
     }
     final type = act.type!;
@@ -269,7 +269,7 @@ class _LiveGameScreenState extends State<_LiveGameView> {
         final a = await _pickPlayer('Assisted by?', [(g.teams[team], mates)], skip: 'No assist');
         if (a != null && mounted) _record(team, a, EventType.assist, linkedId: e.id);
       }
-    } else if (type.isMiss && settings.askRebound) {
+    } else if (type.isMiss && settings.asksRebound) {
       await _askRebound(e);
     }
     if (e.points > 0) await _afterScore();
@@ -465,7 +465,8 @@ class _LiveGameScreenState extends State<_LiveGameView> {
             itemBuilder: (_) => [
               CheckedPopupMenuItem(value: 'announcer', checked: s.announcer, child: const Text('Announcer voice')),
               CheckedPopupMenuItem(value: 'assist', checked: s.askAssist, child: const Text('Ask for assists')),
-              CheckedPopupMenuItem(value: 'rebound', checked: s.askRebound, child: const Text('Ask for rebounds')),
+              if (s.trackExtras)
+                CheckedPopupMenuItem(value: 'rebound', checked: s.askRebound, child: const Text('Ask for rebounds')),
               const PopupMenuDivider(),
               const PopupMenuItem(value: 'roster', child: Text('Edit teams & shirts')),
               const PopupMenuItem(value: 'number', child: Text('Change game number')),
@@ -773,11 +774,13 @@ class _PlayerTile extends StatelessWidget {
                             style: const TextStyle(color: AppColors.orange, fontWeight: FontWeight.w900),
                           ),
                           const TextSpan(text: 'p  '),
-                          TextSpan(
-                            text: '${l?.reb ?? 0}',
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
-                          ),
-                          const TextSpan(text: 'r  '),
+                          if (context.read<AppStore>().settings.trackExtras) ...[
+                            TextSpan(
+                              text: '${l?.reb ?? 0}',
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                            ),
+                            const TextSpan(text: 'r  '),
+                          ],
                           TextSpan(
                             text: '${l?.ast ?? 0}',
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
@@ -955,6 +958,7 @@ class _ActionSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = player;
     final l = line;
+    final extras = context.read<AppStore>().settings.trackExtras;
     Widget btn(_Act a, String top, String bottom, Color color, {bool filled = false}) => Expanded(
       child: Padding(
         padding: const EdgeInsets.all(4),
@@ -971,13 +975,17 @@ class _ActionSheet extends StatelessWidget {
                 children: [
                   Text(top, style: scoreStyle(24, color: filled ? Colors.white : color)),
                   const SizedBox(height: 2),
-                  Text(
-                    bottom,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.6,
-                      color: filled ? Colors.white.withValues(alpha: 0.9) : color,
+                  // Shrinks to stay on one line in the narrow four-button rows.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      bottom,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                        color: filled ? Colors.white.withValues(alpha: 0.9) : color,
+                      ),
                     ),
                   ),
                 ],
@@ -1011,7 +1019,7 @@ class _ActionSheet extends StatelessWidget {
                         Text(
                           l == null
                               ? 'Not credited to a player'
-                              : '${l.pts} PTS · ${l.reb} REB · ${l.ast} AST · ${l.pf} PF',
+                              : '${l.pts} PTS · ${extras ? '${l.reb} REB · ' : ''}${l.ast} AST · ${l.pf} PF',
                           style: const TextStyle(color: Colors.white60, fontWeight: FontWeight.w600),
                         ),
                       ],
@@ -1034,7 +1042,7 @@ class _ActionSheet extends StatelessWidget {
                 btn(_Act.outsideMiss, 'MISS', scoring.outsideLabel, grey),
               ],
             ),
-            if (p != null)
+            if (p != null && extras)
               Row(
                 children: [
                   btn(_Act.rebound, 'REB', 'REBOUND', const Color(0xFF60A5FA)),
@@ -1045,6 +1053,7 @@ class _ActionSheet extends StatelessWidget {
               ),
             Row(
               children: [
+                if (p != null && !extras) btn(_Act.assist, 'AST', 'ASSIST', const Color(0xFF60A5FA)),
                 btn(_Act.turnover, 'TO', 'TURNOVER', const Color(0xFFF87171)),
                 btn(_Act.foul, 'FOUL', 'PERSONAL', AppColors.foul),
                 if (p != null) btn(_Act.airball, '💨', 'AIRBALL', const Color(0xFFF472B6)),

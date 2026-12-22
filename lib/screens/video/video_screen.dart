@@ -390,6 +390,7 @@ class _VideoScreenState extends State<VideoScreen> {
     for (var i = 0; i < events.length; i++) {
       final e = events[i];
       if (e.type == EventType.assist && e.linkedId != null) continue;
+      if (e.type.isExtra && !store.settings.trackExtras) continue;
       if (_playerFilter != null && e.playerId != _playerFilter) {
         // keep assists by the filtered player visible through their shot
         final assist = events.where(

@@ -143,7 +143,7 @@ void main() {
   });
 
   testWidgets('leaderboards: PPG, APG, WIN%, W first, and nothing the crew does not record', (tester) async {
-    expect(StatCategory.values.map((c) => c.short), ['PPG', 'APG', 'WIN%', 'W', '3PM', 'GP']);
+    expect(StatCategory.shown(extras: false).map((c) => c.short), ['PPG', 'APG', 'WIN%', 'W', '3PM', 'GP']);
     await open(tester, const StatsScreen());
     for (final gone in ['Rebounds', 'Steals', 'Blocks', 'Airballs', 'Fouls', 'Turnovers', 'FG%', 'FT%']) {
       expect(find.textContaining(gone), findsNothing, reason: gone);

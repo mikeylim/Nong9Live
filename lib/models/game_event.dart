@@ -21,6 +21,9 @@ enum EventType {
   bool get isShot => index <= EventType.outsideMiss.index;
   bool get isMade => this == ftMade || this == insideMade || this == outsideMade;
   bool get isMiss => this == ftMiss || this == insideMiss || this == outsideMiss;
+
+  /// Rebounds, steals and blocks: only shown and counted when the crew tracks them (AppSettings.trackExtras).
+  bool get isExtra => this == rebound || this == steal || this == block;
   bool get isFieldGoal => isShot && this != ftMade && this != ftMiss;
 }
 

@@ -12,11 +12,13 @@ import '../../models/player.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/game_widgets.dart';
+import '../../widgets/standings_table.dart';
 import '../game/game_summary_screen.dart';
 import '../game/live_game_screen.dart';
 import '../review/draft_review_screen.dart';
 import '../game/team_builder_screen.dart';
 import '../players/player_detail_screen.dart';
+import '../teams/team_screen.dart';
 import '../video/video_screen.dart';
 import '../video/video_widgets.dart';
 import 'checkin_screen.dart';
@@ -153,6 +155,28 @@ class GameDayScreen extends StatelessWidget {
             const SizedBox(height: 10),
             CheckinTile(dayId: day.id, attendees: attendees.length, service: checkins),
           ],
+          if (hasFinished) ...[
+            const SectionHeader('Team results', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
+            StandingsTable(
+              rows: [
+                for (final r in stats.dayTeams(day.id))
+                  StandingsRow(
+                    name: r.name,
+                    color: r.color,
+                    gp: r.gp,
+                    wins: r.wins,
+                    losses: r.losses,
+                    diff: r.diff,
+                    onTap: r.team == null
+                        ? null
+                        : () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => TeamScreen(teamId: r.team!.id)),
+                          ),
+                  ),
+              ],
+            ),
+          ],
           SectionHeader('Games', padding: const EdgeInsets.fromLTRB(4, 24, 0, 10)),
           for (final g in games) ...[
             GameScoreCard(box: stats.boxScore(g), store: store, onTap: () => openGame(context, g)),
@@ -212,6 +236,7 @@ class GameDayScreen extends StatelessWidget {
   List<Widget> _dayLeaders(BuildContext context, AppStore store, StatsEngine stats, GameDay day) {
     final totals = stats.dayTotals(day.id);
     final mvp = store.player(stats.dayMvp(day.id));
+    final extras = store.settings.trackExtras;
     final cs = Theme.of(context).colorScheme;
     void open(Player p) =>
         Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerDetailScreen(playerId: p.id)));
@@ -267,7 +292,8 @@ class GameDayScreen extends StatelessWidget {
               subtitle: Builder(
                 builder: (_) {
                   final l = totals[mvp.id]!;
-                  return Text('${l.wins}-${l.losses} · ${l.pts} PTS · ${l.ast} AST');
+                  final reb = extras ? '${l.reb} REB · ' : '';
+                  return Text('${l.wins}-${l.losses} · ${l.pts} PTS · $reb${l.ast} AST');
                 },
               ),
               trailing: const Text('👑', style: TextStyle(fontSize: 26)),
@@ -280,6 +306,7 @@ class GameDayScreen extends StatelessWidget {
         children: [
           leader('PTS', '🏀', (l) => l.pts),
           const SizedBox(width: 8),
+          if (extras) ...[leader('REB', '🧲', (l) => l.reb), const SizedBox(width: 8)],
           leader('AST', '🎯', (l) => l.ast),
         ],
       ),
@@ -331,10 +358,14 @@ class GameDayScreen extends StatelessWidget {
         '${w == null ? '' : '  (${g.teams[w].name} win)'}${g.isLive && !g.isFixing ? ' [live]' : ''}',
       );
     }
+    for (final r in stats.dayTeams(day.id)) {
+      b.writeln('${r.name}: ${r.wins}-${r.losses} (${r.gp} game${r.gp == 1 ? '' : 's'})');
+    }
     final mvp = store.player(stats.dayMvp(day.id));
     if (mvp != null) {
       final l = stats.dayTotals(day.id)[mvp.id]!;
-      b.writeln('👑 Day MVP: ${mvp.displayName} (${l.pts} pts, ${l.ast} ast, ${l.wins}-${l.losses})');
+      final reb = store.settings.trackExtras ? '${l.reb} reb, ' : '';
+      b.writeln('👑 Day MVP: ${mvp.displayName} (${l.pts} pts, $reb${l.ast} ast, ${l.wins}-${l.losses})');
     }
     for (final g in store.gamesFor(day.id)) {
       for (final v in g.videos) {
@@ -386,13 +417,16 @@ Future<void> _moveVideoToGame(BuildContext context, AppStore store, GameDay day,
 enum DayLeaderSort {
   record('W-L'),
   points('PTS'),
-  assists('AST');
+  assists('AST'),
+
+  /// Only when the crew tracks rebounds.
+  rebounds('REB');
 
   const DayLeaderSort(this.label);
   final String label;
 }
 
-/// Everyone who played that day: W-L, points and assists. Tap a column to sort by it (most first).
+/// Everyone who played that day: W-L, points and assists (and rebounds when the crew tracks them). Tap a column to sort by it (most first).
 class DayLeaderTable extends StatefulWidget {
   const DayLeaderTable({super.key, required this.totals, required this.store, required this.onOpen});
   final Map<String, StatLine> totals;
@@ -414,6 +448,7 @@ class _DayLeaderTableState extends State<DayLeaderTable> {
       DayLeaderSort.record => [record, y.pts.compareTo(x.pts), y.ast.compareTo(x.ast)],
       DayLeaderSort.points => [y.pts.compareTo(x.pts), record, y.ast.compareTo(x.ast)],
       DayLeaderSort.assists => [y.ast.compareTo(x.ast), y.pts.compareTo(x.pts), record],
+      DayLeaderSort.rebounds => [y.reb.compareTo(x.reb), y.pts.compareTo(x.pts), record],
     };
     for (final k in keys) {
       if (k != 0) return k;
@@ -426,7 +461,10 @@ class _DayLeaderTableState extends State<DayLeaderTable> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final extras = widget.store.settings.trackExtras;
+    if (!extras && _sort == DayLeaderSort.rebounds) _sort = DayLeaderSort.record;
     final rows = widget.totals.entries.toList()..sort(_compare);
+    final w = extras ? 48.0 : 54.0;
     TextStyle headStyle(bool on) => TextStyle(
       fontSize: 11.5,
       fontWeight: FontWeight.w800,
@@ -465,9 +503,10 @@ class _DayLeaderTableState extends State<DayLeaderTable> {
             child: Row(
               children: [
                 Expanded(child: Text('PLAYER', style: headStyle(false))),
-                head(DayLeaderSort.record, 56),
-                head(DayLeaderSort.points, 52),
-                head(DayLeaderSort.assists, 52),
+                head(DayLeaderSort.record, w),
+                head(DayLeaderSort.points, w),
+                if (extras) head(DayLeaderSort.rebounds, w),
+                head(DayLeaderSort.assists, w),
               ],
             ),
           ),
@@ -488,13 +527,14 @@ class _DayLeaderTableState extends State<DayLeaderTable> {
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
-                    for (final (s, text, width) in [
-                      (DayLeaderSort.record, '${e.value.wins}-${e.value.losses}', 56.0),
-                      (DayLeaderSort.points, '${e.value.pts}', 52.0),
-                      (DayLeaderSort.assists, '${e.value.ast}', 52.0),
+                    for (final (s, text) in [
+                      (DayLeaderSort.record, '${e.value.wins}-${e.value.losses}'),
+                      (DayLeaderSort.points, '${e.value.pts}'),
+                      if (extras) (DayLeaderSort.rebounds, '${e.value.reb}'),
+                      (DayLeaderSort.assists, '${e.value.ast}'),
                     ])
                       SizedBox(
-                        width: width,
+                        width: w,
                         child: Text(
                           text,
                           textAlign: TextAlign.center,

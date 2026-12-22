@@ -67,16 +67,17 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
       b.writeln('${box.winner == t ? '🏆 ' : ''}${g.teams[t].name}: ${box.scores[t]}');
     }
     final mvp = store.player(box.mvpId);
+    final extras = store.settings.trackExtras;
     if (mvp != null) {
       final l = box.lineFor(mvp.id)!;
-      b.writeln('⭐ MVP ${mvp.displayName}: ${l.pts} pts, ${l.reb} reb, ${l.ast} ast');
+      b.writeln('⭐ MVP ${mvp.displayName}: ${l.pts} pts, ${extras ? '${l.reb} reb, ' : ''}${l.ast} ast');
     }
     for (var t = 0; t < 2; t++) {
       final lines = box.players[t].entries.toList()..sort((a, c) => c.value.pts.compareTo(a.value.pts));
       b.writeln('\n${g.teams[t].name}');
       for (final e in lines) {
         final p = store.player(e.key);
-        b.writeln('  ${p?.displayName ?? '?'} ${e.value.pts}p ${e.value.reb}r ${e.value.ast}a');
+        b.writeln('  ${p?.displayName ?? '?'} ${e.value.pts}p ${extras ? '${e.value.reb}r ' : ''}${e.value.ast}a');
       }
     }
     if (g.videos.isNotEmpty) b.writeln();
@@ -600,7 +601,8 @@ class _MvpCard extends StatelessWidget {
                     ),
                     Text(player.displayName, style: Theme.of(context).textTheme.headlineSmall),
                     Text(
-                      '${line.pts} PTS · ${line.reb} REB · ${line.ast} AST'
+                      '${line.pts} PTS · '
+                      '${context.read<AppStore>().settings.trackExtras ? '${line.reb} REB · ' : ''}${line.ast} AST'
                       '${line.stl > 0 ? ' · ${line.stl} STL' : ''}${line.blk > 0 ? ' · ${line.blk} BLK' : ''}',
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
@@ -633,6 +635,7 @@ class _PlayList extends StatelessWidget {
       final e = events[i];
       final isHighlight = e.points > 0 || e.airball || e.type == EventType.block || e.type == EventType.steal;
       if (e.linkedId != null && e.type == EventType.assist) continue; // shown with the shot
+      if (e.type.isExtra && !store.settings.trackExtras) continue;
       if (!all && !isHighlight) continue;
       final assist = events.where((x) => x.linkedId == e.id && x.type == EventType.assist).firstOrNull;
       // The game's own video first; older runs kept videos on the run.

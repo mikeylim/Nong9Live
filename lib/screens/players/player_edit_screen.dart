@@ -344,45 +344,12 @@ class _PlayerEditScreenState extends State<PlayerEditScreen> {
               ),
             ],
           ),
-          SectionHeader(
-            'Ratings',
-            padding: const EdgeInsets.fromLTRB(4, 24, 0, 4),
-            trailing: OvrBadge(overall: _p.overall),
-          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            padding: const EdgeInsets.fromLTRB(4, 24, 4, 0),
             child: Text(
-              'Be honest. These power the player card and the "Balance teams" button.',
+              'Ratings come from the stats now. Strengths and weaknesses are optional: they show next to what the '
+              'numbers say.',
               style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
-            ),
-          ),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-              child: Column(
-                children: [
-                  for (final a in Attribute.values)
-                    Row(
-                      children: [
-                        SizedBox(
-                          width: 96,
-                          child: Text(a.label, style: const TextStyle(fontWeight: FontWeight.w700)),
-                        ),
-                        Expanded(
-                          child: Slider(
-                            value: (_p.ratings[a] ?? 5).toDouble(),
-                            min: 1,
-                            max: 10,
-                            divisions: 9,
-                            label: '${_p.ratings[a] ?? 5}',
-                            onChanged: (v) => setState(() => _p.ratings[a] = v.round()),
-                          ),
-                        ),
-                        SizedBox(width: 26, child: Text('${_p.ratings[a] ?? 5}', style: scoreStyle(20))),
-                      ],
-                    ),
-                ],
-              ),
             ),
           ),
           const SectionHeader('Strengths', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),

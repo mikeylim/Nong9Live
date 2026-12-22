@@ -77,6 +77,7 @@ void main() {
 
     late AppStore store;
     await tester.runAsync(() async => store = await freshStore());
+    store.settings.trackExtras = true;
     store.settings.keepScreenOn = false;
     store.settings.announcer = true;
     final jay = addPlayer(store, 'Jay');

@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart' show Color;
+
 import '../data/app_store.dart';
 import '../models/game.dart';
 import '../models/game_day.dart';
@@ -123,6 +125,28 @@ class BoxScore {
   }
 }
 
+/// When a game was played. Stats added days later from the video carry that later start, so a start that isn't on the
+/// run's night (until 6 am) gives way to the run's own date, in game order.
+DateTime playedAt(Game game, GameDay? day) {
+  final start = game.startedAt, date = day?.date;
+  if (date == null) return start ?? game.createdAt;
+  final midnight = DateTime(date.year, date.month, date.day);
+  if (start != null && !start.isBefore(midnight) && start.difference(midnight).inHours < 30) return start;
+  return date.add(Duration(minutes: game.number));
+}
+
+/// One team's results on one game day.
+class DayTeamResult {
+  DayTeamResult({required this.name, required this.color, this.team});
+  final String name;
+  final Color color;
+
+  /// The set team, or null for sides made up just for a game ("Black").
+  final Team? team;
+  int wins = 0, losses = 0, ties = 0, diff = 0;
+  int get gp => wins + losses + ties;
+}
+
 /// A set team's results over every game it played.
 class TeamRecord {
   TeamRecord(this.team);
@@ -132,7 +156,7 @@ class TeamRecord {
   /// Its finished games, newest first.
   final games = <BoxScore>[];
 
-  /// Each player's numbers in this team's games (subs included).
+  /// Each player's numbers in this team's games (including anyone who subbed in).
   final players = <String, StatLine>{};
 
   int get gp => games.length;
@@ -150,15 +174,10 @@ class PlayerGameLine {
   final GameResult? result;
   final List<int> score;
 
-  /// When it was played. Stats added days later from the video carry that later start, so a start that isn't on the
-  /// run's night (until 6 am) gives way to the run's own date, in game order.
-  DateTime get when {
-    final start = game.startedAt, date = day?.date;
-    if (date == null) return start ?? game.createdAt;
-    final midnight = DateTime(date.year, date.month, date.day);
-    if (start != null && !start.isBefore(midnight) && start.difference(midnight).inHours < 30) return start;
-    return date.add(Duration(minutes: game.number));
-  }
+  DateTime get when => playedAt(game, day);
+
+  /// The date of its run (a game after midnight still belongs to that night).
+  DateTime get date => day?.date ?? when;
 }
 
 enum StatsRange {
@@ -177,19 +196,30 @@ enum StatsRange {
 }
 
 /// The leaderboards, in the order they're shown: only what the crew really records. Answer sheets list made
-/// shots and assists, so there's no 3P% (nobody logs missed threes; it would read 100%), rebounds or fouls.
+/// shots and assists, so there's no 3P% (nobody logs missed threes; it would read 100%) or fouls. Rebounds, steals
+/// and blocks are there only when the crew tracks them: use [shown], not [values].
 enum StatCategory {
   points('Points', 'PPG', '🏀'),
   assists('Assists', 'APG', '🎯'),
   winPct('Win %', 'WIN%', '🏆'),
   wins('Wins', 'W', '👑'),
   threes('Threes made', '3PM', '🔥'),
+  rebounds('Rebounds', 'RPG', '🧲'),
+  steals('Steals', 'SPG', '🥷'),
+  blocks('Blocks', 'BPG', '🚫'),
   games('Games played', 'GP', '📅');
 
   const StatCategory(this.label, this.short, this.emoji);
   final String label;
   final String short;
   final String emoji;
+
+  bool get isExtra => this == rebounds || this == steals || this == blocks;
+
+  static List<StatCategory> shown({required bool extras}) => [
+        for (final c in values)
+          if (extras || !c.isExtra) c,
+      ];
 
   /// A plain count, so there's no minimum number of games to qualify.
   bool get isTotal => this == wins || this == threes || this == games;
@@ -200,6 +230,9 @@ enum StatCategory {
         winPct => l.winPct,
         wins => l.wins.toDouble(),
         threes => l.outM.toDouble(),
+        rebounds => l.per(l.reb),
+        steals => l.per(l.stl),
+        blocks => l.per(l.blk),
         games => l.gp.toDouble(),
       };
 
@@ -213,6 +246,9 @@ enum StatCategory {
         assists => '${l.ast} ast · ${l.gp} GP',
         winPct || wins || games => '${l.wins}-${l.losses}',
         threes => '${l.gp} GP',
+        rebounds => '${l.reb} reb · ${l.gp} GP',
+        steals => '${l.stl} stl · ${l.gp} GP',
+        blocks => '${l.blk} blk · ${l.gp} GP',
       };
 }
 
@@ -268,8 +304,10 @@ class StatsEngine {
       for (final t in g.teams) {for (final id in t.playerIds) id: StatLine()..gp = 1},
     ];
     final totals = [StatLine()..gp = 1, StatLine()..gp = 1];
+    final extras = store.settings.trackExtras;
     for (final e in events) {
       if (e.team < 0 || e.team > 1) continue;
+      if (e.type.isExtra && !extras) continue;
       totals[e.team].add(e);
       final pid = e.playerId;
       if (pid == null) continue;
@@ -344,7 +382,7 @@ class StatsEngine {
   TeamRecord teamRecord(Team t) {
     final r = TeamRecord(t);
     final games = store.allGames.where((g) => g.isFinished && g.teams.any((s) => s.teamId == t.id)).toList()
-      ..sort((a, b) => (b.startedAt ?? b.createdAt).compareTo(a.startedAt ?? a.createdAt));
+      ..sort((a, b) => playedAt(b, store.gameDay(b.gameDayId)).compareTo(playedAt(a, store.gameDay(a.gameDayId))));
     for (final g in games) {
       final side = g.teams.indexWhere((s) => s.teamId == t.id);
       final box = boxScore(g);
@@ -510,6 +548,11 @@ class StatsEngine {
       ('Most points', '🏀', (l) => l.pts),
       ('Most threes', '🔥', (l) => l.outM),
       ('Most assists', '🎯', (l) => l.ast),
+      if (store.settings.trackExtras) ...[
+        ('Most rebounds', '🧲', (l) => l.reb),
+        ('Most steals', '🥷', (l) => l.stl),
+        ('Most blocks', '🚫', (l) => l.blk),
+      ],
     ];
     final n = now ?? DateTime.now();
     final out = <GameRecord>[];
@@ -527,6 +570,39 @@ class StatsEngine {
       if (best != null) out.add(best);
     }
     return out;
+  }
+
+  /// How each team did on one game day (finished games only), most wins first.
+  List<DayTeamResult> dayTeams(String dayId) {
+    final out = <String, DayTeamResult>{};
+    for (final g in store.gamesFor(dayId).where((g) => g.isFinished)) {
+      final box = boxScore(g);
+      for (var t = 0; t < 2; t++) {
+        final side = g.teams[t];
+        final team = store.team(side.teamId);
+        final r = out[team?.id ?? 'side:${side.name}'] ??= DayTeamResult(
+          name: team?.name ?? side.name,
+          color: team?.color ?? side.color,
+          team: team,
+        );
+        r.diff += box.scores[t] - box.scores[1 - t];
+        switch (box.resultFor(t)) {
+          case GameResult.win:
+            r.wins++;
+          case GameResult.loss:
+            r.losses++;
+          case GameResult.tie || null:
+            r.ties++;
+        }
+      }
+    }
+    return out.values.toList()
+      ..sort((a, b) {
+        final w = b.wins.compareTo(a.wins);
+        if (w != 0) return w;
+        final l = a.losses.compareTo(b.losses);
+        return l != 0 ? l : b.diff.compareTo(a.diff);
+      });
   }
 
   /// Per-player totals for one game day (all its finished games).
