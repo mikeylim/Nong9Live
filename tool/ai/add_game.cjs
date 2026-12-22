@@ -14,6 +14,8 @@
 // the final score, or the run already has a game with that number. The game is finished (it counts in the stats),
 // and its video is synced so each basket's link opens at its time on the sheet. Real tip-off times aren't known,
 // so games are placed 12 minutes apart from 20:00.
+// With --ai the sheet needs no baskets or final score: the game is added as a draft and its "Make stats with AI" job
+// is queued, as the app does (run worker/run_ai_jobs.cjs to start it now). Games over two videos can't use --ai.
 // Needs NONG9_STATS_LOGIN / NONG9_STATS_PASSWORD (a scorekeeper login) in .env.
 const fs = require('fs');
 const path = require('path');
@@ -25,6 +27,7 @@ const { getFirestore, doc, getDoc, getDocs, collection, writeBatch, serverTimest
 const root = path.resolve(__dirname, '../..');
 const argv = process.argv.slice(2);
 const apply = argv.includes('--apply');
+const forAi = argv.includes('--ai');
 const code = argv[argv.indexOf('--code') + 1];
 const files = argv.filter((a) => a.endsWith('.json'));
 if (!files.length || !argv.includes('--code')) {
@@ -82,7 +85,9 @@ function build(sheet, players, teams, day) {
   });
   const events = [];
   const score = {};
-  for (const b of sheet.baskets) {
+  if (forAi && (sheet.baskets || []).length) throw new Error('--ai is for games without an answer sheet yet');
+  if (forAi && parts.length > 1) throw new Error('the AI works on one video per game');
+  for (const b of sheet.baskets || []) {
     const team = sheet.sides.findIndex((s) => s.shirt === b.team);
     const scorer = find(b.scorer);
     if (!sides[team].playerIds.includes(scorer)) throw new Error(`${b.t}: ${b.scorer} isn't on the ${b.team} side`);
@@ -97,13 +102,13 @@ function build(sheet, players, teams, day) {
       events.push({ id: crypto.randomUUID(), gameId: id, team, playerId: passer, type: 'assist', points: 0, linkedId: shot.id, at: at(b, 0.5) });
     }
   }
-  for (const s of sheet.sides) {
+  for (const s of forAi ? [] : sheet.sides) {
     if ((score[s.shirt] || 0) !== sheet.final_score[s.shirt]) {
       throw new Error(`baskets add up to ${JSON.stringify(score)}, not ${JSON.stringify(sheet.final_score)}`);
     }
   }
   events.sort((a, b) => a.at.localeCompare(b.at));
-  const last = Math.max(...sheet.baskets.map((b) => momentOf(b)));
+  const last = forAi ? null : Math.max(...sheet.baskets.map((b) => momentOf(b)));
   const videos = parts.map((p, i) => {
     const vid = p.url.match(/(?:youtu\.be\/|v=)([A-Za-z0-9_-]{11})/)[1];
     return { id: crypto.randomUUID(), url: `https://youtu.be/${vid}`, videoId: vid, title: p.title || null, anchorMs: anchors[i],
@@ -112,7 +117,8 @@ function build(sheet, players, teams, day) {
   return {
     id, gameDayId: day.id, number: sheet.number, teams: sides,
     rules: { scoring: 'standard', targetScore: sheet.to || 11, winByTwo: false, minutes: null },
-    status: 'finished', createdAt: local(start), startedAt: local(start), endedAt: local(new Date(last + 2000)),
+    status: forAi ? 'draft' : 'finished', createdAt: local(start), startedAt: local(start),
+    endedAt: forAi ? null : local(new Date(last + 2000)),
     clockRemainingMs: null, clockStartedAt: null, mvpOverrideId: null,
     videos,
     events,
@@ -144,13 +150,13 @@ function build(sheet, players, teams, day) {
       }
       const g = build(sheet, players, teams, day);
       games.push(g);
-      console.log(`${sheet.date} Game ${g.number}: ${g.teams.map((t, i) => `${t.name} (${sheet.sides[i].shirt}) ${sheet.final_score[sheet.sides[i].shirt]}`).join(' - ')}`);
+      console.log(`${sheet.date} Game ${g.number}${forAi ? ' (AI draft)' : ''}: ${g.teams.map((t, i) => `${t.name} (${sheet.sides[i].shirt})${forAi ? '' : ` ${sheet.final_score[sheet.sides[i].shirt]}`}`).join(' - ')}`);
       g.teams.forEach((t) => {
         const subs = t.playerIds.filter((p) => !teams.find((x) => x.id === t.teamId).playerIds.includes(p));
         console.log(`  ${t.name}: ${t.playerIds.map((p) => name[p] + (subs.includes(p) ? ' (sub)' : '')).join(', ')}`);
       });
       if (g.videos.length > 1) g.videos.forEach((v, i) => console.log(`  video ${i + 1}: ${v.url} (${v.title}) from ${local(new Date(v.anchorMs)).slice(11, 19)}`));
-      sheet.baskets.forEach((b) => {
+      (sheet.baskets || []).forEach((b) => {
         const shot = g.events.find((e) => e.id === b.shotId);
         const ast = g.events.find((e) => e.linkedId === shot.id);
         console.log(`  ${b.part ? `[video ${b.part}] ` : ''}${b.t} ${b.team} ${name[shot.playerId]} ${shot.points}${ast ? ` (assist ${name[ast.playerId]})` : ''}`);
@@ -161,6 +167,11 @@ function build(sheet, players, teams, day) {
       attendees.set(day.id, here);
       if (here.size > before) console.log(`  also checks in ${here.size - before} player(s) for that run`);
       batch.set(doc(db, `${base}/games/${g.id}`), { ...g, updatedAt: serverTimestamp() });
+      if (forAi) {
+        // What the app's "Make stats with AI" button writes.
+        batch.set(doc(db, `${base}/aiJobs/${g.id}`), { gameId: g.id, videoId: g.videos[0].id, state: 'queued', step: 'roster', requestedAt: serverTimestamp() });
+        console.log('  queues its AI job');
+      }
     }
     for (const [id, here] of attendees) {
       if (here.size !== (days.find((d) => d.id === id).attendeeIds || []).length) {
