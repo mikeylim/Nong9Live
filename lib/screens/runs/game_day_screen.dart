@@ -212,11 +212,6 @@ class GameDayScreen extends StatelessWidget {
   List<Widget> _dayLeaders(BuildContext context, AppStore store, StatsEngine stats, GameDay day) {
     final totals = stats.dayTotals(day.id);
     final mvp = store.player(stats.dayMvp(day.id));
-    final rows = totals.entries.where((e) => store.player(e.key) != null).toList()
-      ..sort((a, b) {
-        final w = b.value.wins.compareTo(a.value.wins);
-        return w != 0 ? w : b.value.pts.compareTo(a.value.pts);
-      });
     final cs = Theme.of(context).colorScheme;
     void open(Player p) =>
         Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerDetailScreen(playerId: p.id)));
@@ -272,7 +267,7 @@ class GameDayScreen extends StatelessWidget {
               subtitle: Builder(
                 builder: (_) {
                   final l = totals[mvp.id]!;
-                  return Text('${l.wins}-${l.losses} · ${l.pts} PTS · ${l.reb} REB · ${l.ast} AST');
+                  return Text('${l.wins}-${l.losses} · ${l.pts} PTS · ${l.ast} AST');
                 },
               ),
               trailing: const Text('👑', style: TextStyle(fontSize: 26)),
@@ -285,86 +280,20 @@ class GameDayScreen extends StatelessWidget {
         children: [
           leader('PTS', '🏀', (l) => l.pts),
           const SizedBox(width: 8),
-          leader('REB', '🧲', (l) => l.reb),
-          const SizedBox(width: 8),
           leader('AST', '🎯', (l) => l.ast),
         ],
       ),
       const SizedBox(height: 10),
-      Card(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: Row(
-                children: [
-                  Expanded(child: Text('PLAYER', style: _head(cs))),
-                  SizedBox(
-                    width: 48,
-                    child: Text('W-L', style: _head(cs), textAlign: TextAlign.center),
-                  ),
-                  SizedBox(
-                    width: 40,
-                    child: Text('PTS', style: _head(cs), textAlign: TextAlign.center),
-                  ),
-                  SizedBox(
-                    width: 40,
-                    child: Text('REB', style: _head(cs), textAlign: TextAlign.center),
-                  ),
-                  SizedBox(
-                    width: 40,
-                    child: Text('AST', style: _head(cs), textAlign: TextAlign.center),
-                  ),
-                ],
-              ),
-            ),
-            for (final e in rows)
-              InkWell(
-                onTap: () => open(store.player(e.key)!),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-                  child: Row(
-                    children: [
-                      PlayerAvatar(player: store.player(e.key), size: 28),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          store.player(e.key)!.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 48,
-                        child: Text(
-                          '${e.value.wins}-${e.value.losses}',
-                          textAlign: TextAlign.center,
-                          style: scoreStyle(17, weight: FontWeight.w800),
-                        ),
-                      ),
-                      for (final v in [e.value.pts, e.value.reb, e.value.ast])
-                        SizedBox(
-                          width: 40,
-                          child: Text(
-                            '$v',
-                            textAlign: TextAlign.center,
-                            style: scoreStyle(17, weight: FontWeight.w600),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            const SizedBox(height: 8),
-          ],
-        ),
+      DayLeaderTable(
+        totals: {
+          for (final e in totals.entries)
+            if (store.player(e.key) != null) e.key: e.value,
+        },
+        store: store,
+        onOpen: open,
       ),
     ];
   }
-
-  TextStyle _head(ColorScheme cs) =>
-      TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: cs.onSurfaceVariant);
 
   Future<void> _editNotes(BuildContext context, AppStore store, GameDay day) async {
     final c = TextEditingController(text: day.notes ?? '');
@@ -405,7 +334,7 @@ class GameDayScreen extends StatelessWidget {
     final mvp = store.player(stats.dayMvp(day.id));
     if (mvp != null) {
       final l = stats.dayTotals(day.id)[mvp.id]!;
-      b.writeln('👑 Day MVP: ${mvp.displayName} (${l.pts} pts, ${l.reb} reb, ${l.ast} ast, ${l.wins}-${l.losses})');
+      b.writeln('👑 Day MVP: ${mvp.displayName} (${l.pts} pts, ${l.ast} ast, ${l.wins}-${l.losses})');
     }
     for (final g in store.gamesFor(day.id)) {
       for (final v in g.videos) {
@@ -451,4 +380,138 @@ Future<void> _moveVideoToGame(BuildContext context, AppStore store, GameDay day,
     store.saveGameDay(day);
   });
   if (context.mounted) toast(context, 'Moved to ${target.title}');
+}
+
+/// What the day leaders table is sorted by.
+enum DayLeaderSort {
+  record('W-L'),
+  points('PTS'),
+  assists('AST');
+
+  const DayLeaderSort(this.label);
+  final String label;
+}
+
+/// Everyone who played that day: W-L, points and assists. Tap a column to sort by it (most first).
+class DayLeaderTable extends StatefulWidget {
+  const DayLeaderTable({super.key, required this.totals, required this.store, required this.onOpen});
+  final Map<String, StatLine> totals;
+  final AppStore store;
+  final void Function(Player) onOpen;
+
+  @override
+  State<DayLeaderTable> createState() => _DayLeaderTableState();
+}
+
+class _DayLeaderTableState extends State<DayLeaderTable> {
+  var _sort = DayLeaderSort.record;
+
+  /// Most first; ties go to the other columns, then the name.
+  int _compare(MapEntry<String, StatLine> a, MapEntry<String, StatLine> b) {
+    final x = a.value, y = b.value;
+    final record = y.wins != x.wins ? y.wins.compareTo(x.wins) : x.losses.compareTo(y.losses);
+    final keys = switch (_sort) {
+      DayLeaderSort.record => [record, y.pts.compareTo(x.pts), y.ast.compareTo(x.ast)],
+      DayLeaderSort.points => [y.pts.compareTo(x.pts), record, y.ast.compareTo(x.ast)],
+      DayLeaderSort.assists => [y.ast.compareTo(x.ast), y.pts.compareTo(x.pts), record],
+    };
+    for (final k in keys) {
+      if (k != 0) return k;
+    }
+    return _name(a.key).compareTo(_name(b.key));
+  }
+
+  String _name(String id) => widget.store.player(id)?.displayName ?? '';
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final rows = widget.totals.entries.toList()..sort(_compare);
+    TextStyle headStyle(bool on) => TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 0.6,
+      color: on ? AppColors.orange : cs.onSurfaceVariant,
+    );
+    Widget head(DayLeaderSort s, double width) {
+      final on = s == _sort;
+      return SizedBox(
+        width: width,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => setState(() => _sort = s),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(s.label, style: headStyle(on)),
+                  if (on) const Icon(Icons.arrow_drop_down_rounded, size: 16, color: AppColors.orange),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Card(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+            child: Row(
+              children: [
+                Expanded(child: Text('PLAYER', style: headStyle(false))),
+                head(DayLeaderSort.record, 56),
+                head(DayLeaderSort.points, 52),
+                head(DayLeaderSort.assists, 52),
+              ],
+            ),
+          ),
+          for (final e in rows)
+            InkWell(
+              onTap: () => widget.onOpen(widget.store.player(e.key)!),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                child: Row(
+                  children: [
+                    PlayerAvatar(player: widget.store.player(e.key), size: 28),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _name(e.key),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    for (final (s, text, width) in [
+                      (DayLeaderSort.record, '${e.value.wins}-${e.value.losses}', 56.0),
+                      (DayLeaderSort.points, '${e.value.pts}', 52.0),
+                      (DayLeaderSort.assists, '${e.value.ast}', 52.0),
+                    ])
+                      SizedBox(
+                        width: width,
+                        child: Text(
+                          text,
+                          textAlign: TextAlign.center,
+                          style: scoreStyle(
+                            17,
+                            weight: s == _sort ? FontWeight.w800 : FontWeight.w600,
+                            color: s == _sort ? null : cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
 }
