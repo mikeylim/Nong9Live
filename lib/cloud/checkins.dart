@@ -6,25 +6,19 @@ import 'package:flutter/foundation.dart';
 
 import '../logic/photo_prep.dart';
 
-/// Game-day photos of each player (front and back), so the AI can tell
-/// players apart in game videos. Admins and scorekeepers only (enforced by
-/// the security rules), and deleted after [CheckinService.keepFor].
-enum CheckinView {
-  front('Front'),
-  back('Back');
+/// The one full-body photo a player gets on game day, from the front. Saved with this view in its name and data, as
+/// the AI worker and older versions of the app expect (those also took one from the back, now ignored).
+const checkinView = 'front';
 
-  const CheckinView(this.label);
-  final String label;
-}
+String checkinId(String gameDayId, String playerId) => '${gameDayId}_${playerId}_$checkinView';
 
-String checkinId(String gameDayId, String playerId, CheckinView view) => '${gameDayId}_${playerId}_${view.name}';
-
+/// A game-day photo of a player, so the AI can tell players apart in game videos. Admins and scorekeepers only
+/// (enforced by the security rules), and deleted after [CheckinService.keepFor].
 @immutable
 class CheckinPhoto {
   const CheckinPhoto({
     required this.gameDayId,
     required this.playerId,
-    required this.view,
     required this.takenAt,
     required this.thumb,
     this.uploading = false,
@@ -32,14 +26,13 @@ class CheckinPhoto {
 
   final String gameDayId;
   final String playerId;
-  final CheckinView view;
   final DateTime takenAt;
   final Uint8List thumb;
 
   /// Saved on this phone but not in the cloud yet (no signal).
   final bool uploading;
 
-  String get id => checkinId(gameDayId, playerId, view);
+  String get id => checkinId(gameDayId, playerId);
 }
 
 /// Where check-in photos are kept (Firestore in the app; a fake in tests).
@@ -67,7 +60,6 @@ class CheckinService {
   Future<void> add({
     required String gameDayId,
     required String playerId,
-    required CheckinView view,
     required Uint8List photo,
     DateTime? now,
   }) async {
@@ -76,7 +68,6 @@ class CheckinService {
       CheckinPhoto(
         gameDayId: gameDayId,
         playerId: playerId,
-        view: view,
         takenAt: (now ?? DateTime.now()).toUtc(),
         thumb: prepared.thumb,
       ),
@@ -98,7 +89,7 @@ class CheckinService {
   }
 }
 
-/// `crews/{id}/checkins/{id}`: who, which view, when, and a small thumbnail
+/// `crews/{id}/checkins/{id}`: who, when, and a small thumbnail
 /// (so the list stays light); `crews/{id}/checkinPhotos/{id}`: the photo,
 /// loaded only when someone opens it or the AI scripts download it.
 class FirestoreCheckins implements CheckinBackend {
@@ -116,11 +107,10 @@ class FirestoreCheckins implements CheckinBackend {
       .snapshots(includeMetadataChanges: true)
       .map((snap) => [
             for (final d in snap.docs)
-              if (CheckinView.values.asNameMap()[d.data()['view']] case final view?)
+              if (d.data()['view'] == checkinView)
                 CheckinPhoto(
                   gameDayId: gameDayId,
                   playerId: d.data()['playerId'] as String,
-                  view: view,
                   takenAt: DateTime.parse(d.data()['takenAt'] as String),
                   thumb: base64Decode(d.data()['thumb'] as String),
                   uploading: d.metadata.hasPendingWrites,
@@ -133,7 +123,7 @@ class FirestoreCheckins implements CheckinBackend {
       ..set(_meta.doc(p.id), {
         'gameDayId': p.gameDayId,
         'playerId': p.playerId,
-        'view': p.view.name,
+        'view': checkinView,
         'takenAt': p.takenAt.toIso8601String(),
         'thumb': base64Encode(p.thumb),
       })

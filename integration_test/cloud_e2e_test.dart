@@ -125,15 +125,14 @@ void main() {
     await checkins.add(
       gameDayId: day.id,
       playerId: jay.id,
-      view: CheckinView.front,
       photo: img.encodeJpg(photo),
     );
     expect(await cloud.waitForPendingWrites(), isTrue);
-    final checkinPath = 'crews/${crew.id}/checkinPhotos/${checkinId(day.id, jay.id, CheckinView.front)}';
+    final checkinPath = 'crews/${crew.id}/checkinPhotos/${checkinId(day.id, jay.id)}';
     final stored = await server(checkinPath);
     final storedImg = img.decodeJpg(base64Decode(stored!['data'] as String))!;
     expect(storedImg.height, 1280);
-    expect((await server('crews/${crew.id}/checkins/${checkinId(day.id, jay.id, CheckinView.front)}'))?['view'], 'front');
+    expect((await server('crews/${crew.id}/checkins/${checkinId(day.id, jay.id)}'))?['view'], 'front');
     step('check-in photo uploaded (shrunk to ${storedImg.width}x${storedImg.height})');
 
     // 4. Admin changes the shared password.

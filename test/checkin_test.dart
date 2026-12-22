@@ -85,16 +85,15 @@ void main() {
     await service.add(
       gameDayId: 'd1',
       playerId: 'old',
-      view: CheckinView.front,
       photo: phonePhoto(),
       now: now.subtract(const Duration(days: 31)),
     );
-    await service.add(gameDayId: 'd2', playerId: 'new', view: CheckinView.front, photo: phonePhoto(), now: now);
+    await service.add(gameDayId: 'd2', playerId: 'new', photo: phonePhoto(), now: now);
     expect(await service.cleanUp(now: now), 1);
     expect(backend.docs.keys, ['d2_new_front']);
   });
 
-  testWidgets('scorekeeper takes front and back photos for each player', (tester) async {
+  testWidgets('scorekeeper takes one photo of each player', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.6;
     addTearDown(tester.view.reset);
@@ -141,22 +140,23 @@ void main() {
       await tester.pump();
     }
 
-    // Danny sorts first: front with the camera, back from the gallery.
-    await tapSlot('Front photo, not taken');
-    await tapSlot('Back photo, not taken', long: true);
-    expect(sources, [ImageSource.camera, ImageSource.gallery]);
+    // Danny with the camera, Jay from the gallery.
+    await tapSlot('Photo of Danny, not taken');
     expect(find.text('1 of 2 players done'), findsOneWidget);
     expect(find.text('Done'), findsOneWidget);
-    expect(find.text('Needs front & back'), findsOneWidget);
-    expect(backend.docs.keys, unorderedEquals([endsWith('_front'), endsWith('_back')]));
+    expect(find.text('Needs a photo'), findsOneWidget);
+    await tapSlot('Photo of Jay, not taken', long: true);
+    expect(sources, [ImageSource.camera, ImageSource.gallery]);
+    expect(find.text('2 of 2 players done'), findsOneWidget);
+    expect(backend.docs.keys, everyElement(endsWith('_front')), reason: 'the name the AI worker looks for');
+    expect(find.textContaining('back'), findsNothing);
 
-    // Open Danny's front photo and delete it.
-    await tester.tap(find.bySemanticsLabel('Front photo').first);
+    // Open Danny's photo and delete it.
+    await tester.tap(find.bySemanticsLabel('Photo of Danny'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Danny · Front'), findsOneWidget);
     await tester.tap(find.text('Delete photo'));
     await tester.pumpAndSettle();
-    expect(find.text('0 of 2 players done'), findsOneWidget);
+    expect(find.text('1 of 2 players done'), findsOneWidget);
     expect(backend.docs, hasLength(1));
     semantics.dispose();
   });

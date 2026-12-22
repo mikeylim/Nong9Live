@@ -26,8 +26,7 @@ Future<Uint8List?> _pickWithImagePicker(ImageSource source) async {
   return x?.readAsBytes();
 }
 
-/// Game-day photos of everyone at a run (front and back), for the AI that
-/// reads game videos. Admins and scorekeepers only.
+/// A game-day photo of everyone at a run, for the AI that reads game videos. Admins and scorekeepers only.
 class CheckinScreen extends StatefulWidget {
   const CheckinScreen({super.key, required this.dayId, required this.service, this.photoSource});
   final String dayId;
@@ -46,13 +45,13 @@ class _CheckinScreenState extends State<CheckinScreen> {
 
   PhotoSource get _source => widget.photoSource ?? _pickWithImagePicker;
 
-  Future<void> _capture(Player p, CheckinView view, ImageSource source) async {
-    final id = checkinId(widget.dayId, p.id, view);
+  Future<void> _capture(Player p, ImageSource source) async {
+    final id = checkinId(widget.dayId, p.id);
     try {
       final bytes = await _source(source);
       if (bytes == null) return;
       setState(() => _busy.add(id));
-      await widget.service.add(gameDayId: widget.dayId, playerId: p.id, view: view, photo: bytes);
+      await widget.service.add(gameDayId: widget.dayId, playerId: p.id, photo: bytes);
     } catch (e) {
       if (mounted) toast(context, 'Could not save that photo: $e');
     } finally {
@@ -69,9 +68,9 @@ class _CheckinScreenState extends State<CheckinScreen> {
     if (!mounted || action == null) return;
     switch (action) {
       case 'retake':
-        await _capture(p, photo.view, ImageSource.camera);
+        await _capture(p, ImageSource.camera);
       case 'gallery':
-        await _capture(p, photo.view, ImageSource.gallery);
+        await _capture(p, ImageSource.gallery);
       case 'delete':
         await widget.service.delete(photo);
     }
@@ -105,8 +104,8 @@ class _CheckinScreenState extends State<CheckinScreen> {
             return EmptyState(emoji: '⚠️', title: 'Could not load photos', message: '${snap.error}');
           }
           final photos = snap.data ?? const <String, CheckinPhoto>{};
-          CheckinPhoto? photoOf(Player p, CheckinView v) => photos[checkinId(day.id, p.id, v)];
-          final done = players.where((p) => CheckinView.values.every((v) => photoOf(p, v) != null)).length;
+          CheckinPhoto? photoOf(Player p) => photos[checkinId(day.id, p.id)];
+          final done = players.where((p) => photoOf(p) != null).length;
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
             children: [
@@ -120,8 +119,8 @@ class _CheckinScreenState extends State<CheckinScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'Before the first game, take a full-body photo of each player from the front and '
-                          'the back, shoes visible. It helps the AI tell players apart in game videos.\n'
+                          'Before the first game, take one full-body photo of each player from the front, '
+                          'shoes visible. It helps the AI tell players apart in game videos.\n'
                           'Only admins and scorekeepers can see these. They are deleted after '
                           '${CheckinService.keepFor.inDays} days. Long-press a box to use a photo you already took.',
                           style: TextStyle(color: cs.onSurfaceVariant, height: 1.35),
@@ -174,19 +173,16 @@ class _CheckinScreenState extends State<CheckinScreen> {
                     ),
                   _PlayerRow(
                     player: p,
-                    slots: [
-                      for (final v in CheckinView.values)
-                        _Slot(
-                          view: v,
-                          photo: photoOf(p, v),
-                          busy: _busy.contains(checkinId(day.id, p.id, v)),
-                          onTap: () {
-                            final photo = photoOf(p, v);
-                            photo == null ? _capture(p, v, ImageSource.camera) : _open(p, photo);
-                          },
-                          onLongPress: () => _capture(p, v, ImageSource.gallery),
-                        ),
-                    ],
+                    slot: _Slot(
+                      player: p,
+                      photo: photoOf(p),
+                      busy: _busy.contains(checkinId(day.id, p.id)),
+                      onTap: () {
+                        final photo = photoOf(p);
+                        photo == null ? _capture(p, ImageSource.camera) : _open(p, photo);
+                      },
+                      onLongPress: () => _capture(p, ImageSource.gallery),
+                    ),
                   ),
                 ],
               ],
@@ -199,14 +195,13 @@ class _CheckinScreenState extends State<CheckinScreen> {
 }
 
 class _PlayerRow extends StatelessWidget {
-  const _PlayerRow({required this.player, required this.slots});
+  const _PlayerRow({required this.player, required this.slot});
   final Player player;
-  final List<_Slot> slots;
+  final _Slot slot;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final missing = [for (final s in slots) if (s.photo == null) s.view.label.toLowerCase()];
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
@@ -220,13 +215,14 @@ class _PlayerRow extends StatelessWidget {
                 children: [
                   Text(player.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                   const SizedBox(height: 2),
-                  missing.isEmpty
+                  slot.photo != null
                       ? const Text('Done', style: TextStyle(color: AppColors.win, fontWeight: FontWeight.w700))
-                      : Text('Needs ${missing.join(' & ')}', style: TextStyle(color: cs.onSurfaceVariant)),
+                      : Text('Needs a photo', style: TextStyle(color: cs.onSurfaceVariant)),
                 ],
               ),
             ),
-            for (final s in slots) ...[const SizedBox(width: 8), s],
+            const SizedBox(width: 8),
+            slot,
           ],
         ),
       ),
@@ -236,13 +232,13 @@ class _PlayerRow extends StatelessWidget {
 
 class _Slot extends StatelessWidget {
   const _Slot({
-    required this.view,
+    required this.player,
     required this.photo,
     required this.busy,
     required this.onTap,
     required this.onLongPress,
   });
-  final CheckinView view;
+  final Player player;
   final CheckinPhoto? photo;
   final bool busy;
   final VoidCallback onTap;
@@ -253,9 +249,10 @@ class _Slot extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final p = photo;
     return Semantics(
+      container: true,
       button: true,
       excludeSemantics: true,
-      label: '${view.label} photo${p == null ? ', not taken' : ''}',
+      label: 'Photo of ${player.name}${p == null ? ', not taken' : ''}',
       onTap: busy ? null : onTap,
       onLongPress: busy ? null : onLongPress,
       child: InkWell(
@@ -284,27 +281,20 @@ class _Slot extends StatelessWidget {
                       children: [
                         Icon(Icons.add_a_photo_rounded, size: 20, color: cs.onSurfaceVariant),
                         const SizedBox(height: 4),
-                        Text(view.label, style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+                        Text('Photo', style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
                       ],
                     ),
                   ),
-                if (p != null)
-                  Positioned(
+                if (p != null && p.uploading)
+                  const Positioned(
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    child: Container(
+                    child: ColoredBox(
                       color: Colors.black54,
-                      padding: const EdgeInsets.symmetric(vertical: 1),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(view.label, style: const TextStyle(color: Colors.white, fontSize: 10)),
-                          if (p.uploading) ...[
-                            const SizedBox(width: 3),
-                            const Icon(Icons.cloud_upload_outlined, size: 11, color: Colors.white),
-                          ],
-                        ],
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 2),
+                        child: Icon(Icons.cloud_upload_outlined, size: 13, color: Colors.white),
                       ),
                     ),
                   ),
@@ -345,7 +335,7 @@ class _PhotoSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('${player.name} · ${photo.view.label}', style: Theme.of(context).textTheme.titleLarge),
+            Text(player.name, style: Theme.of(context).textTheme.titleLarge),
             Text(
               photo.uploading
                   ? 'Saved on this phone. Uploads when there is signal.'
@@ -412,12 +402,7 @@ class CheckinTile extends StatelessWidget {
     return StreamBuilder<Map<String, CheckinPhoto>>(
       stream: service.watchDay(dayId),
       builder: (context, snap) {
-        final photos = snap.data?.values ?? const <CheckinPhoto>[];
-        final byPlayer = <String, int>{};
-        for (final p in photos) {
-          byPlayer[p.playerId] = (byPlayer[p.playerId] ?? 0) + 1;
-        }
-        final done = byPlayer.values.where((n) => n >= CheckinView.values.length).length;
+        final done = snap.data?.length ?? 0;
         return Card(
           child: ListTile(
             leading: const Icon(Icons.photo_camera_front_rounded, color: AppColors.orange),

@@ -15,8 +15,8 @@ python3 -m venv tool/ai/.venv && tool/ai/.venv/bin/pip install -r tool/ai/requir
 `GEMINI_API_KEY` goes in `.env` at the repo root (git-ignored).
 
 ## Each game day
-1. **Photos:** in the app, open the run → **Check-in photos** → front and back of
-   each player (full body, shoes visible). Admins and scorekeepers only; deleted
+1. **Photos:** in the app, open the run → **Check-in photos** → one photo of
+   each player from the front (full body, shoes visible). Admins and scorekeepers only; deleted
    after 30 days. (Or drop files in `tool/ai/photos/<YYYY-MM-DD>/` named by player:
    `Dohyun_front.jpg`, `Dohyun_back.jpg`; group photos: `group_black.jpg` plus a
    line in `groups.txt`: `group_black.jpg: Dohyun, Jaeho, Taehan`, left to right.)
