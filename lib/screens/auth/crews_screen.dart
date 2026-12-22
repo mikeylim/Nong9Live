@@ -77,7 +77,7 @@ class _CrewsScreenState extends State<CrewsScreen> {
     }
     _run(() async {
       final crew = await _cloud.joinCrew(_code.text);
-      await _session.openCrew(crew);
+      await _session.openCrew(crew, joinedWith: _code.text);
     });
   }
 

@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../cloud/cloud_service.dart';
-
+import '../../cloud/home_tip.dart';
+import '../../cloud/home_tip_source.dart';
 import '../../cloud/session.dart';
 import '../../theme/app_theme.dart';
 
@@ -38,8 +39,11 @@ String? friendlyAuthError(Object e) {
 }
 
 class WelcomeScreen extends StatefulWidget {
-  const WelcomeScreen({super.key, required this.session});
+  WelcomeScreen({super.key, required this.session, HomeTip? homeTip}) : homeTip = homeTip ?? currentHomeTip();
   final Session session;
+
+  /// For iPhones on the website: add the icon before joining.
+  final HomeTip? homeTip;
 
   @override
   State<WelcomeScreen> createState() => _WelcomeScreenState();
@@ -183,6 +187,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     ),
                     const SizedBox(height: 28),
                     if (invited) ...[
+                      if (widget.homeTip case final tip?) ...[_HomeTipCard(tip), const SizedBox(height: 16)],
                       _guestCard(invited: true),
                       const SizedBox(height: 24),
                       const _OrDivider('Scorekeeper or admin? Sign in'),
@@ -392,6 +397,49 @@ class _OrDivider extends StatelessWidget {
         ),
         const Expanded(child: Divider(color: Colors.white24)),
       ],
+    );
+  }
+}
+
+class _HomeTipCard extends StatelessWidget {
+  const _HomeTipCard(this.tip);
+  final HomeTip tip;
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = switch (tip) {
+      HomeTip.addToHome => const [
+        'Tap the Share button (on newer iPhones it may be under ⋯).',
+        'Choose Add to Home Screen, then Add.',
+        'Open Nong9 Live from your home screen and join there.',
+      ],
+      HomeTip.openInSafari => const [
+        'Open this page in Safari: look for ⋯, Share or a compass button.',
+        'In Safari, tap Share, then Add to Home Screen.',
+        'Open Nong9 Live from your home screen and join there.',
+      ],
+    };
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: AppColors.courtCard, borderRadius: BorderRadius.circular(20)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'On an iPhone? Do this first',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18),
+          ),
+          for (final (i, step) in steps.indexed) ...[
+            const SizedBox(height: 8),
+            Text('${i + 1}. $step', style: const TextStyle(color: Colors.white, fontSize: 15)),
+          ],
+          const SizedBox(height: 10),
+          const Text(
+            'Only want a quick look? Join below instead.',
+            style: TextStyle(color: Colors.white70, fontSize: 14),
+          ),
+        ],
+      ),
     );
   }
 }

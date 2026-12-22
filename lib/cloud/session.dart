@@ -66,12 +66,18 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
   bool get isCrew => crew != null;
   bool get isAdmin => role == CrewRole.admin;
 
+  /// The invite code in the page's address, unless it's the one this person already joined with: an iPhone's home
+  /// screen icon opens the invite link every time.
+  static String? inviteIn(Uri address, {String? joinedWith}) {
+    final code = CloudService.cleanCode(address.queryParameters['join'] ?? '');
+    return code.isEmpty || code == joinedWith ? null : code;
+  }
+
   Future<void> start() async {
     _prefs = await Hive.openBox<String>('session');
     WidgetsBinding.instance.addObserver(this);
     if (kIsWeb) {
-      final code = Uri.base.queryParameters['join'];
-      if (code != null && code.trim().isNotEmpty) pendingJoinCode = code.trim().toUpperCase();
+      pendingJoinCode = inviteIn(Uri.base, joinedWith: cloud.user == null ? null : _prefs.get('joinedWith'));
     }
     if (!cloud.available) return useLocal();
     cloud.addListener(_onAuthChanged);
@@ -131,7 +137,8 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Opens a crew. [seed] (a backup) is uploaded into it first, used when
   /// someone creates a crew from the data already on their phone.
-  Future<void> openCrew(CrewRef c, {Map<String, dynamic>? seed}) async {
+  /// [joinedWith] is the invite code, if they just used one.
+  Future<void> openCrew(CrewRef c, {Map<String, dynamic>? seed, String? joinedWith}) async {
     await _close();
     final s = await AppStore.open(inMemory: true, namespace: 'crew_${c.id}');
     s.setCanEdit(false); // until the role arrives
@@ -162,6 +169,7 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
         // Removed from the crew while using it.
         notice = 'You are no longer a member of ${c.name}.';
         unawaited(cloud.forgetCrew(c.id));
+        unawaited(_prefs.delete('joinedWith')); // the invite link may let them back in
         unawaited(switchCrew());
         return;
       }
@@ -184,6 +192,7 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
     await _prefs.put('mode', 'cloud');
     await _prefs.put('crewId', c.id);
     await _prefs.put('crewName', c.name);
+    if (joinedWith != null) await _prefs.put('joinedWith', CloudService.cleanCode(joinedWith));
     notifyListeners();
   }
 
@@ -193,7 +202,7 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final crew = await cloud.joinAsGuest(name, code);
       _guestJoining = false;
-      await openCrew(crew);
+      await openCrew(crew, joinedWith: code);
     } finally {
       _guestJoining = false;
     }
@@ -218,6 +227,7 @@ class Session extends ChangeNotifier with WidgetsBindingObserver {
     }
     await _close();
     await _prefs.delete('crewId');
+    await _prefs.delete('joinedWith');
     await cloud.signOut();
     stage = SessionStage.welcome;
     notifyListeners();

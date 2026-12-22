@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nong9live/cloud/cloud_service.dart';
+import 'package:nong9live/cloud/home_tip.dart';
 import 'package:nong9live/cloud/session.dart';
 import 'package:nong9live/screens/auth/welcome_screen.dart';
 
@@ -35,13 +36,22 @@ void main() {
     });
   });
 
+  test('the invite link asks to join only once: an iPhone icon opens it every time', () {
+    final link = Uri.parse('https://nong9-live.web.app/?join=abc234#/');
+    expect(Session.inviteIn(link), 'ABC234');
+    expect(Session.inviteIn(link, joinedWith: 'ABC234'), isNull);
+    expect(Session.inviteIn(link, joinedWith: 'XYZ789'), 'ABC234', reason: 'an invite to another crew');
+    expect(Session.inviteIn(Uri.parse('https://nong9-live.web.app/')), isNull);
+    expect(Session.inviteIn(Uri.parse('https://nong9-live.web.app/?join=')), isNull);
+  });
+
   group('welcome screen', () {
-    Future<Session> pump(WidgetTester tester, {String? code}) async {
+    Future<Session> pump(WidgetTester tester, {String? code, HomeTip? tip}) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.6;
       addTearDown(tester.view.reset);
       final session = Session(CloudService.disabled())..pendingJoinCode = code;
-      await tester.pumpWidget(MaterialApp(home: WelcomeScreen(session: session)));
+      await tester.pumpWidget(MaterialApp(home: WelcomeScreen(session: session, homeTip: tip)));
       return session;
     }
 
@@ -53,6 +63,22 @@ void main() {
       await tester.pump();
       expect(find.text('Type your name so your crew knows who joined.'), findsOneWidget);
       expect(find.text('Sign in with username or email'), findsOneWidget);
+    });
+
+    testWidgets('iPhones are told to add the icon before joining', (tester) async {
+      await pump(tester, code: 'ABC234', tip: HomeTip.addToHome);
+      expect(find.text('On an iPhone? Do this first'), findsOneWidget);
+      expect(find.textContaining('Choose Add to Home Screen'), findsOneWidget);
+      expect(find.text('Join crew'), findsOneWidget);
+      await pump(tester, code: 'ABC234', tip: HomeTip.openInSafari);
+      await tester.pump();
+      expect(find.textContaining('Open this page in Safari'), findsOneWidget);
+    });
+
+    testWidgets('nobody else sees the iPhone steps', (tester) async {
+      await pump(tester, code: 'ABC234');
+      expect(find.text('On an iPhone? Do this first'), findsNothing);
+      expect([HomeTip.parse(''), HomeTip.parse(null), HomeTip.parse('addToHome')], [null, null, HomeTip.addToHome]);
     });
 
     testWidgets('without a link: sign in first, guest join one tap away', (tester) async {

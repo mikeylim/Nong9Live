@@ -103,7 +103,9 @@ Three ways in:
   *Add a shared login* (e.g. username `scorer`, role Scorekeeper) and sends it
   to the people keeping score. Change its password there if it leaks; everyone
   on the old one is signed out within the hour.
-- **Guest:** open the invite link, type your name, done. View only, no
+- **Guest:** open the invite link, type your name, done. On an iPhone,
+  add the page to the home screen first and join from the icon (the page shows
+  how): the icon keeps its own login. View only, no
   password. Clearing the browser means tapping the link again.
 
 - **Roles:** *Admin* (invites people, sets roles), *Scorekeeper* (creates runs
