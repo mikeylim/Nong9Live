@@ -54,6 +54,12 @@ def image_parts(images: list[tuple[str, bytes]]) -> list[dict]:
     return parts
 
 
+def _best_photos(photos: dict[str, list[tuple[str, bytes]]]) -> dict[str, list[tuple[str, bytes]]]:
+    """A picture cut from the night's own videos (view "video") shows what a player really wore, so when
+    there is one, the player's other photos are left out."""
+    return {pid: [s for s in shots if s[0] == 'video'] or shots for pid, shots in photos.items()}
+
+
 def _photo_images(roster: dict, photos: dict[str, list[tuple[str, bytes]]]) -> list[tuple[str, bytes]]:
     by_player = {pid: code for code, pid in roster.get('known', {}).items()}
     return [(f'Reference photo of {by_player[pid]} ({view})', data)
@@ -88,7 +94,7 @@ def run_step(job: dict, storage: Storage, model: Model, now_iso: str) -> dict:
         everyone = [p for side in sides for p in side]
         if not everyone:
             raise JobError('Pick who played on each team first, so the AI knows how many players to look for.')
-        photos = storage.photos(game)
+        photos = _best_photos(storage.photos(game))
         if all(photos.get(p) for p in everyone):
             # Everyone has a check-in photo: the AI learns who's who from the photos.
             codes = {p: f'{shirts[t].upper()}-{i + 1}' for t, side in enumerate(sides) for i, p in enumerate(side)}
@@ -112,7 +118,7 @@ def run_step(job: dict, storage: Storage, model: Model, now_iso: str) -> dict:
 
     roster = job.get('roster') or {}
     if step == 'plays':
-        images = _photo_images(roster, storage.photos(game)) if roster.get('photos') else []
+        images = _photo_images(roster, _best_photos(storage.photos(game))) if roster.get('photos') else []
         got = ask([*image_parts(images), video_part(yid, fps=2),
                    {'text': plays_prompt(roster, inside, outside, to, photos=bool(images))}])
         events = [e for e in got.get('events', []) if isinstance(e, dict) and e.get('t') and e.get('type')]

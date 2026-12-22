@@ -20,6 +20,8 @@ python3 -m venv tool/ai/.venv && tool/ai/.venv/bin/pip install -r tool/ai/requir
    after 30 days. (Or drop files in `tool/ai/photos/<YYYY-MM-DD>/` named by player:
    `Dohyun_front.jpg`, `Dohyun_back.jpg`; group photos: `group_black.jpg` plus a
    line in `groups.txt`: `group_black.jpg: Dohyun, Jaeho, Taehan`, left to right.)
+   Screenshots from the night's own videos can be saved with the view `video`; the AI uses those instead of a
+   player's check-in photo, because they show what the player wore in the game.
 2. **Line-ups and photos from the app:**
    `NODE_PATH=tool/rules-test/node_modules node tool/ai/fetch_games.cjs <invite code> <YYYY-MM-DD>`
    Photos download into `tool/ai/photos/<date>/` when `.env` has a scorekeeper login

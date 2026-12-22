@@ -126,6 +126,13 @@ def test_with_photos_everyone_is_known_from_the_start():
     assert 'Reference photo of BLACK-1 (front)' in labels and 'pA1' not in labels
 
 
+def test_pictures_from_the_game_video_beat_other_photos():
+    photos = {'pA1': [('back', b'old'), ('front', b'old'), ('video', b'new')], 'pA2': [('front', b'x'), ('back', b'y')]}
+    best = jobs._best_photos(photos)
+    assert best['pA1'] == [('video', b'new')]
+    assert best['pA2'] == photos['pA2'], 'without one, the check-in photos are used as before'
+
+
 def test_one_clip_at_a_time_when_gemini_refuses_a_batch():
     one = {'clips': [{'clip': 1, 'went_in': True, 'shooter': 'BLACK-1', 'points': 2}]}
     model = Model(VIDEO_ROSTER, {'events': PLAYS['events'][:1], 'score_calls_heard': []},
