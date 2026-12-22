@@ -44,7 +44,7 @@ class _TeamsSheetState extends State<_TeamsSheet> {
       ...g.allPlayerIds,
       if (_everyone) ...store.players.map((p) => p.id),
     };
-    final players = ids.map(store.player).whereType<Player>().toList()..sort((a, b) => a.name.compareTo(b.name));
+    final groups = store.byTeam(ids.map(store.player).whereType<Player>());
     final sameShirt = g.teams[0].colorValue == g.teams[1].colorValue;
     return SizedBox(
       height: MediaQuery.of(context).size.height * 0.8,
@@ -89,50 +89,60 @@ class _TeamsSheetState extends State<_TeamsSheet> {
           const Divider(height: 28),
           // Name on its own line, the choice underneath: long team names next
           // to a name left the name no room at all.
-          for (final p in players)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      PlayerAvatar(player: p, size: 30),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          p.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  SegmentedButton<int>(
-                    showSelectedIcon: false,
-                    segments: [
-                      const ButtonSegment(value: -1, label: Text('Bench')),
-                      for (var t = 0; t < 2; t++)
-                        ButtonSegment(
-                          value: t,
-                          icon: TeamSwatch(color: g.teams[t].color, size: 14),
-                          label: Text(sideShortName(g.teams[t]), maxLines: 1, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    selected: {g.teamIndexOf(p.id) ?? -1},
-                    onSelectionChanged: (s) {
-                      for (final t in g.teams) {
-                        t.playerIds.remove(p.id);
-                      }
-                      if (s.first >= 0) g.teams[s.first].playerIds.add(p.id);
-                      store.saveGame(g);
-                    },
-                  ),
-                ],
+          for (final (team, players) in groups) ...[
+            if (store.teams.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: TeamGroupHeader(team: team, count: players.length),
+                ),
               ),
-            ),
+            for (final p in players)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        PlayerAvatar(player: p, size: 30),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            p.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    SegmentedButton<int>(
+                      showSelectedIcon: false,
+                      segments: [
+                        const ButtonSegment(value: -1, label: Text('Bench')),
+                        for (var t = 0; t < 2; t++)
+                          ButtonSegment(
+                            value: t,
+                            icon: TeamSwatch(color: g.teams[t].color, size: 14),
+                            label: Text(sideShortName(g.teams[t]), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      selected: {g.teamIndexOf(p.id) ?? -1},
+                      onSelectionChanged: (s) {
+                        for (final t in g.teams) {
+                          t.playerIds.remove(p.id);
+                        }
+                        if (s.first >= 0) g.teams[s.first].playerIds.add(p.id);
+                        store.saveGame(g);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+          ],
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _everyone,

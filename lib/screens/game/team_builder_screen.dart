@@ -499,7 +499,10 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                for (final p in pool) _playerRow(p, played[p.id] ?? 0),
+                for (final (team, group) in _store.byTeam(pool)) ...[
+                  if (_store.teams.isNotEmpty) TeamGroupHeader(team: team, count: group.length),
+                  for (final p in group) _playerRow(p, played[p.id] ?? 0),
+                ],
                 SwitchListTile(
                   value: _showEveryone,
                   onChanged: (v) => setState(() => _showEveryone = v),

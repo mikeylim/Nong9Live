@@ -238,6 +238,16 @@ class AppStore extends ChangeNotifier {
   /// The current team [playerId] plays for, if any.
   Team? teamOf(String playerId) => teams.where((t) => t.playerIds.contains(playerId)).firstOrNull;
 
+  /// [players] team by team, then whoever has no team (null); by name within each. Teams with nobody in
+  /// [players] are left out, and a crew without teams gets one group.
+  List<(Team?, List<Player>)> byTeam(Iterable<Player> players) {
+    final sorted = players.toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return [
+      for (final t in <Team?>[...teams, null])
+        if (sorted.where((p) => teamOf(p.id)?.id == t?.id).toList() case final group when group.isNotEmpty) (t, group),
+    ];
+  }
+
   /// Saves [t]. A player is on one current team at a time, so anyone on [t]
   /// leaves the team they were on.
   void saveTeam(Team t) {

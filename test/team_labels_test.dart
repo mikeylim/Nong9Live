@@ -135,8 +135,11 @@ void main() {
     await tester.tap(find.text('Edit teams & shirts'));
     await frames(tester);
 
-    for (final name in ['Bonjin', 'Chulbin']) {
-      final size = tester.getSize(find.descendant(of: find.byType(BottomSheet), matching: find.text(name)));
+    Finder inSheet(Finder f) => find.descendant(of: find.byType(BottomSheet), matching: f);
+    expect(inSheet(find.text('Team Youngbin · 2')), findsOneWidget, reason: 'grouped by team');
+    for (final name in ['Chulbin', 'Bonjin']) {
+      await tester.scrollUntilVisible(inSheet(find.text(name)), 80, scrollable: inSheet(find.byType(Scrollable)).first);
+      final size = tester.getSize(inSheet(find.text(name)));
       expect(size.width, greaterThan(size.height), reason: '$name is written across, not one letter per line');
     }
     expect(find.text('Kyoung hwan'), findsWidgets); // the short team name on the buttons

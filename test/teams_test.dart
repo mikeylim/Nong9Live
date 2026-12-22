@@ -217,6 +217,49 @@ void main() {
     await frames(tester, 20);
   });
 
+  testWidgets('players to pick from are grouped by team, and stay put when picked', (tester) async {
+    tester.view.physicalSize = const Size(1080, 4200);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+    late GameDay day;
+    await tester.runAsync(() async {
+      await setUpTeams();
+      day = run(here: ['Lee', 'Kim', 'Chris', 'Alex', 'Jay', 'Danny']); // Sam is out
+    });
+    await tester.pumpWidget(host(store, TeamBuilderScreen(dayId: day.id)));
+    await frames(tester);
+
+    // Everything in the list, top to bottom.
+    List<String> list() {
+      final at = {
+        for (final s in ['Black · 2', 'White · 1', 'White · 2', 'Red · 2', 'No team · 1', ...p.keys])
+          if (find.text(s).evaluate().isNotEmpty) s: tester.getTopLeft(find.text(s)).dy,
+      };
+      return at.keys.toList()..sort((a, b) => at[a]!.compareTo(at[b]!));
+    }
+
+    const grouped = ['Black · 2', 'Danny', 'Jay', 'White · 1', 'Chris', 'Red · 2', 'Alex', 'Kim', 'No team · 1', 'Lee'];
+    expect(list(), grouped);
+    await tester.tap(find.text('Lee'));
+    await frames(tester);
+    expect(list(), grouped, reason: 'nobody jumps around while you pick');
+
+    await tester.tap(find.text('Show whole roster'));
+    await frames(tester);
+    expect(list().sublist(3, 6), ['White · 2', 'Chris', 'Sam']);
+
+    await tester.pumpWidget(const SizedBox());
+    await frames(tester, 20);
+  });
+
+  test('without teams, everyone is in one list by name', () async {
+    await setUpTeams();
+    store.retireTeams();
+    final [(team, everyone)] = store.byTeam(store.players);
+    expect(team, isNull);
+    expect(everyone.map((x) => x.name), ['Alex', 'Chris', 'Danny', 'Jay', 'Kim', 'Lee', 'Sam']);
+  });
+
   testWidgets('making a team on the Teams screen; picking a player moves them', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.6;

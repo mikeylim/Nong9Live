@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/photo_store.dart';
 import '../models/game.dart';
 import '../models/player.dart';
+import '../models/team.dart';
 import '../theme/app_theme.dart';
 import 'avatar_painter.dart';
 
@@ -278,6 +279,38 @@ class TeamSwatch extends StatelessWidget {
         color: color,
         borderRadius: BorderRadius.circular(size * 0.3),
         border: Border.all(color: cs.outline.withValues(alpha: 0.6)),
+      ),
+    );
+  }
+}
+
+/// Heads one team's players in a list grouped by team; a null [team] is everyone without one.
+class TeamGroupHeader extends StatelessWidget {
+  const TeamGroupHeader({super.key, required this.team, required this.count});
+  final Team? team;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: Row(
+        children: [
+          if (team case final t?)
+            TeamSwatch(color: t.color, size: 16)
+          else
+            const Icon(Icons.person_outline_rounded, size: 18),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '${team?.name ?? 'No team'} · $count',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
       ),
     );
   }
