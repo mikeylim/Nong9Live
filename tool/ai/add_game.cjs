@@ -13,7 +13,7 @@
 // Without --apply it only shows what it would add. It stops if a name is unknown, the baskets don't add up to
 // the final score, or the run already has a game with that number. The game is finished (it counts in the stats),
 // and its video is synced so each basket's link opens at its time on the sheet. Real tip-off times aren't known,
-// so games are placed 12 minutes apart from 20:00.
+// so games are placed 12 minutes apart from 20:00 ("start": "21:25" sets it instead).
 // With --ai the sheet needs no baskets or final score: the game is added as a draft and its "Make stats with AI" job
 // is queued, as the app does (run worker/run_ai_jobs.cjs to start it now). Games over two videos can't use --ai.
 // Needs NONG9_STATS_LOGIN / NONG9_STATS_PASSWORD (a scorekeeper login) in .env.
@@ -64,7 +64,8 @@ function build(sheet, players, teams, day) {
     return hit[0].id;
   };
   const start = new Date(`${sheet.date}T20:00:00`);
-  start.setMinutes((sheet.number - 1) * 12);
+  if (sheet.start) start.setHours(...sheet.start.split(':').map(Number)); // "HH:MM", e.g. after a live-scored game
+  else start.setMinutes((sheet.number - 1) * 12);
   const parts = sheet.videos || [{ url: sheet.video, title: sheet.title }];
   const anchors = [];
   parts.forEach((p, i) => {
