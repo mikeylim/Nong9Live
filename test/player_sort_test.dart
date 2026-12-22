@@ -1,0 +1,164 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nong9live/data/app_store.dart';
+import 'package:nong9live/logic/stats.dart';
+import 'package:nong9live/models/game.dart';
+import 'package:nong9live/models/game_day.dart';
+import 'package:nong9live/models/game_event.dart';
+import 'package:nong9live/models/player.dart';
+import 'package:nong9live/models/team.dart';
+import 'package:nong9live/screens/players/players_screen.dart';
+import 'package:nong9live/screens/stats/stats_screen.dart';
+import 'package:provider/provider.dart';
+
+import 'helpers.dart';
+
+Widget host(AppStore store, Widget child) => MultiProvider(
+  providers: [
+    ChangeNotifierProvider.value(value: store),
+    Provider(create: (_) => StatsEngine(store)),
+  ],
+  child: MaterialApp(home: child),
+);
+
+void main() {
+  late AppStore store;
+  late Map<String, Player> p;
+
+  /// Two teams of two plus a guest. [scoring] lists who makes a two, [assists] who passed for it.
+  void play(int number, List<String> dark, List<String> light, List<(String, String?)> baskets) {
+    final day = store.gameDays.first;
+    Team? teamOf(List<String> side) => store.teamOf(p[side.first]!.id);
+    final game = Game(
+      id: newId(),
+      gameDayId: day.id,
+      number: number,
+      createdAt: DateTime(2026, 12, 15, 19, number),
+      startedAt: DateTime(2026, 12, 15, 19, number),
+      status: GameStatus.finished,
+      rules: GameRules(),
+      teams: [
+        for (final side in [dark, light])
+          TeamSide(
+            name: teamOf(side)!.name,
+            colorValue: teamOf(side)!.colorValue,
+            playerIds: [for (final n in side) p[n]!.id],
+            teamId: teamOf(side)!.id,
+          ),
+      ],
+    );
+    store.saveGame(game);
+    final log = Scorer(store, game, start: DateTime(2026, 12, 15, 19, number));
+    for (final (scorer, passer) in baskets) {
+      final shot = log.log(p[scorer], EventType.insideMade);
+      if (passer != null) log.log(p[passer], EventType.assist, linkedId: shot.id);
+    }
+  }
+
+  setUp(() async {
+    store = await freshStore();
+    p = {for (final n in ['Ann', 'Bo', 'Cy', 'Di', 'Guest']) n: addPlayer(store, n)};
+    store.saveGameDay(GameDay(id: newId(), date: DateTime(2026, 12, 15)));
+    for (final (name, color, side) in [
+      ('Dark', 0xFF111111, ['Cy', 'Di']),
+      ('Light', 0xFFEEEEEE, ['Ann', 'Bo']),
+    ]) {
+      store.saveTeam(Team(id: newId(), name: name, colorValue: color, playerIds: [for (final n in side) p[n]!.id]));
+    }
+    for (var i = 1; i <= 3; i++) {
+      // Dark wins 6-2 each time: Di scores most, Cy passes most, Bo gets Light's only basket.
+      play(i, ['Cy', 'Di'], ['Ann', 'Bo'], [('Di', 'Cy'), ('Di', 'Cy'), ('Cy', null), ('Bo', 'Ann')]);
+    }
+  });
+
+  Future<void> open(WidgetTester tester, Widget screen) async {
+    tester.view.physicalSize = const Size(1080, 4200);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(host(store, screen));
+    await tester.pump();
+  }
+
+  /// Names in reading order: down the rows, left to right.
+  List<String> order(WidgetTester tester) {
+    final at = {for (final n in p.keys) n: tester.getTopLeft(find.text(n).first)};
+    return p.keys.toList()..sort((a, b) {
+      final dy = at[a]!.dy.compareTo(at[b]!.dy);
+      return dy != 0 ? dy : at[a]!.dx.compareTo(at[b]!.dx);
+    });
+  }
+
+  Future<void> sortBy(WidgetTester tester, String label) async {
+    // The chips scroll sideways: start from the left, then go right until this one shows.
+    final row = find.ancestor(of: find.byType(ChoiceChip).first, matching: find.byType(ListView));
+    await tester.drag(row, const Offset(1000, 0));
+    await tester.pumpAndSettle();
+    final chip = find.widgetWithText(ChoiceChip, label);
+    await tester.dragUntilVisible(chip, row, const Offset(-60, 0));
+    await tester.ensureVisible(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('players sort by name, stat and team', (tester) async {
+    await open(tester, const PlayersScreen());
+    expect(order(tester), ['Ann', 'Bo', 'Cy', 'Di', 'Guest']);
+
+    await sortBy(tester, 'PPG');
+    expect(order(tester), ['Di', 'Bo', 'Cy', 'Ann', 'Guest'], reason: 'ties by name, nobody without games on top');
+    await sortBy(tester, 'APG');
+    expect(order(tester), ['Cy', 'Ann', 'Bo', 'Di', 'Guest']);
+    await sortBy(tester, 'WIN%');
+    expect(order(tester), ['Cy', 'Di', 'Ann', 'Bo', 'Guest']);
+
+    await sortBy(tester, 'Team');
+    expect(find.text('DARK · 2'), findsOneWidget);
+    expect(find.text('LIGHT · 2'), findsOneWidget);
+    expect(find.text('NO TEAM · 1'), findsOneWidget);
+    expect(order(tester).last, 'Guest');
+    expect(find.text('RPG'), findsNothing);
+  });
+
+  testWidgets('a hot first game does not top players who qualify', (tester) async {
+    p['Hot'] = addPlayer(store, 'Hot');
+    final dark = store.teams.firstWhere((t) => t.name == 'Dark')..playerIds.add(p['Hot']!.id);
+    store.saveTeam(dark);
+    play(4, ['Hot'], ['Ann', 'Bo'], [for (var i = 0; i < 5; i++) ('Hot', null)]);
+    await open(tester, const PlayersScreen());
+    await sortBy(tester, 'PPG');
+    expect(order(tester), ['Di', 'Cy', 'Bo', 'Ann', 'Hot', 'Guest']);
+    expect(find.text('Players with fewer than 3 games come last.'), findsOneWidget);
+    await sortBy(tester, 'W');
+    expect(find.text('Players with fewer than 3 games come last.'), findsNothing);
+  });
+
+  testWidgets('standings show the games each team played', (tester) async {
+    await open(tester, const PlayersScreen());
+    await tester.tap(find.text('Teams'));
+    await tester.pumpAndSettle();
+    expect(find.text('GP'), findsOneWidget);
+    final r = StatsEngine(store).standings();
+    expect([for (final x in r) (x.team.name, x.gp, x.wins, x.losses)], [('Dark', 3, 3, 0), ('Light', 3, 0, 3)]);
+  });
+
+  testWidgets('leaderboards: PPG, APG, WIN%, W first, and nothing the crew does not record', (tester) async {
+    expect(StatCategory.values.map((c) => c.short), ['PPG', 'APG', 'WIN%', 'W', '3PM', 'GP']);
+    await open(tester, const StatsScreen());
+    for (final gone in ['Rebounds', 'Steals', 'Blocks', 'Airballs', 'Fouls', 'Turnovers', 'FG%', 'FT%']) {
+      expect(find.textContaining(gone), findsNothing, reason: gone);
+    }
+    expect(StatsEngine(store).records().map((r) => r.label), everyElement(isNot(contains('rebounds'))));
+  });
+
+  test('a game added days later still counts on the night it was played', () {
+    final stats = StatsEngine(store);
+    final game = store.allGames.firstWhere((g) => g.number == 1);
+    DateTime when() => stats.gameLog(p['Di']!.id).firstWhere((l) => l.game.id == game.id).when;
+    expect(when(), DateTime(2026, 12, 15, 19, 1));
+    store.saveGame(game..startedAt = DateTime(2026, 12, 16, 0, 40));
+    expect(when(), DateTime(2026, 12, 16, 0, 40), reason: 'past midnight is still that night');
+    store.saveGame(game..startedAt = DateTime(2026, 12, 17, 14, 58));
+    expect(when(), DateTime(2026, 12, 15, 0, 1));
+  });
+}

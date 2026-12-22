@@ -42,7 +42,7 @@ class _StatsScreenState extends State<StatsScreen> {
     final minGames = store.settings.minGamesForLeaders;
 
     return Scaffold(
-      appBar: AppBar(title: Text(_cat.isShame ? 'Hall of shame 🤡' : 'Leaderboards')),
+      appBar: AppBar(title: const Text('Leaderboards')),
       body: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
@@ -86,9 +86,7 @@ class _StatsScreenState extends State<StatsScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  _cat.isShame
-                      ? 'Nobody yet. Clean game! 😇'
-                      : 'Nobody qualifies yet (needs $minGames+ games${_cat.isPercent ? ' and enough attempts' : ''}).',
+                  _cat.isTotal ? 'Nobody yet.' : 'Nobody qualifies yet (needs $minGames+ games).',
                   style: TextStyle(color: cs.onSurfaceVariant),
                 ),
               ),
@@ -133,7 +131,7 @@ class _StatsScreenState extends State<StatsScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
               child: Text(
-                'Averages need $minGames+ games. FG% needs 10+ attempts, 3P% and FT% need 5+. Change the minimum in Settings.',
+                'PPG, APG and WIN% need $minGames+ games. Change the minimum in Settings.',
                 style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
               ),
             ),
@@ -213,7 +211,7 @@ class _Podium extends StatelessWidget {
     final avatar = rank == 0 ? 76.0 : 58.0;
     return Column(
       children: [
-        if (rank == 0) Text(cat.isShame ? '🤡' : '👑', style: const TextStyle(fontSize: 26)),
+        if (rank == 0) const Text('👑', style: TextStyle(fontSize: 26)),
         PlayerAvatar(player: r.player, size: avatar, ring: _medal[rank]),
         const SizedBox(height: 6),
         Text(

@@ -11,6 +11,21 @@ import '../teams/teams_view.dart';
 import 'player_detail_screen.dart';
 import 'player_edit_screen.dart';
 
+/// How the Players screen is ordered: by name, grouped by team, or by a stat (best first).
+enum PlayerSort {
+  name('A–Z'),
+  team('Team'),
+  points('PPG', StatCategory.points),
+  assists('APG', StatCategory.assists),
+  winPct('WIN%', StatCategory.winPct),
+  wins('W', StatCategory.wins),
+  threes('3PM', StatCategory.threes);
+
+  const PlayerSort(this.label, [this.stat]);
+  final String label;
+  final StatCategory? stat;
+}
+
 class PlayersScreen extends StatefulWidget {
   const PlayersScreen({super.key});
 
@@ -22,6 +37,35 @@ class _PlayersScreenState extends State<PlayersScreen> {
   String _query = '';
   bool _showArchived = false;
   bool _teams = false;
+  PlayerSort _sort = PlayerSort.name;
+
+  /// [players] (already by name) in the chosen order, in groups: one per team when sorting by team, else just one
+  /// without a title.
+  List<(String?, List<Player>)> _groups(AppStore store, StatsEngine stats, List<Player> players) {
+    if (_sort == PlayerSort.team) {
+      return [
+        for (final t in store.teams) (t.name, players.where((p) => store.teamOf(p.id)?.id == t.id).toList()),
+        ('No team', players.where((p) => store.teamOf(p.id) == null).toList()),
+      ].where((g) => g.$2.isNotEmpty).toList();
+    }
+    final stat = _sort.stat;
+    if (stat == null) return [(null, players)];
+    final minGames = stat.isTotal ? 1 : store.settings.minGamesForLeaders;
+    // Like the leaderboards: too few games to qualify goes after everyone who does, no games goes last.
+    int tier(StatLine l) => l.gp == 0 ? 2 : (l.gp < minGames ? 1 : 0);
+    final lines = {for (final p in players) p.id: stats.career(p.id)};
+    final sorted = [...players]
+      ..sort((a, b) {
+        final x = lines[a.id]!, y = lines[b.id]!;
+        final t = tier(x).compareTo(tier(y));
+        if (t != 0) return t;
+        final v = (stat.valueOf(y) ?? -1).compareTo(stat.valueOf(x) ?? -1);
+        if (v != 0) return v;
+        final g = y.gp.compareTo(x.gp);
+        return g != 0 ? g : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+    return [(null, sorted)];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +83,9 @@ class _PlayersScreenState extends State<PlayersScreen> {
         )
         .toList();
     final hasArchived = store.allPlayers.any((p) => p.archived);
+    final minGames = store.settings.minGamesForLeaders;
+    final stat = _sort.stat;
+    final someUnder = stat != null && !stat.isTotal && players.any((p) => stats.career(p.id).gp < minGames);
 
     return Scaffold(
       appBar: AppBar(
@@ -116,19 +163,53 @@ class _PlayersScreenState extends State<PlayersScreen> {
                     ),
                   ),
                 ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
-                  sliver: SliverGrid.builder(
-                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 220,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      mainAxisExtent: 236,
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 44,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      scrollDirection: Axis.horizontal,
+                      itemCount: PlayerSort.values.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (_, i) {
+                        final s = PlayerSort.values[i];
+                        return ChoiceChip(
+                          label: Text(s.label),
+                          selected: s == _sort,
+                          onSelected: (_) => setState(() => _sort = s),
+                        );
+                      },
                     ),
-                    itemCount: players.length,
-                    itemBuilder: (context, i) => _PlayerCard(player: players[i], line: stats.career(players[i].id)),
                   ),
                 ),
+                if (someUnder)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                      child: Text(
+                        'Players with fewer than $minGames games come last.',
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
+                      ),
+                    ),
+                  ),
+                for (final (title, group) in _groups(store, stats, players)) ...[
+                  if (title != null) SliverToBoxAdapter(child: SectionHeader('$title · ${group.length}')),
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(16, title == null ? 12 : 0, 16, 0),
+                    sliver: SliverGrid.builder(
+                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 220,
+                        mainAxisSpacing: 12,
+                        crossAxisSpacing: 12,
+                        mainAxisExtent: 236,
+                      ),
+                      itemCount: group.length,
+                      itemBuilder: (context, i) =>
+                          _PlayerCard(player: group[i], line: stats.career(group[i].id), sortedBy: stat),
+                    ),
+                  ),
+                ],
+                const SliverToBoxAdapter(child: SizedBox(height: 100)),
               ],
             ),
     );
@@ -137,9 +218,18 @@ class _PlayersScreenState extends State<PlayersScreen> {
 
 /// Trading-card style tile.
 class _PlayerCard extends StatelessWidget {
-  const _PlayerCard({required this.player, required this.line});
+  const _PlayerCard({required this.player, required this.line, this.sortedBy});
   final Player player;
   final StatLine line;
+
+  /// The stat the screen is sorted by: always on the card, highlighted.
+  final StatCategory? sortedBy;
+
+  List<StatCategory> get _shown => [
+    StatCategory.points,
+    StatCategory.assists,
+    if (sortedBy == StatCategory.wins || sortedBy == StatCategory.threes) sortedBy! else StatCategory.winPct,
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -216,11 +306,7 @@ class _PlayerCard extends StatelessWidget {
                     ? Text('No games yet', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5))
                     : Row(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          _mini('PPG', formatAvg(line.per(line.pts)), cs),
-                          _mini('RPG', formatAvg(line.per(line.reb)), cs),
-                          _mini('APG', formatAvg(line.per(line.ast)), cs),
-                        ],
+                        children: [for (final c in _shown) _mini(c, cs)],
                       ),
               ),
             ],
@@ -230,15 +316,28 @@ class _PlayerCard extends StatelessWidget {
     );
   }
 
-  Widget _mini(String label, String value, ColorScheme cs) => Expanded(
+  String _value(StatCategory c) {
+    final v = c.valueOf(line);
+    if (v == null) return '–';
+    return c == StatCategory.winPct ? '${(v * 100).round()}%' : c.isTotal ? c.format(v) : formatAvg(v);
+  }
+
+  Widget _mini(StatCategory c, ColorScheme cs) => Expanded(
     child: FittedBox(
       fit: BoxFit.scaleDown,
       child: Column(
         children: [
-          Text(value, style: scoreStyle(20, weight: FontWeight.w800)),
           Text(
-            label,
-            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: cs.onSurfaceVariant),
+            _value(c),
+            style: scoreStyle(20, weight: FontWeight.w800, color: c == sortedBy ? AppColors.orange : null),
+          ),
+          Text(
+            c.short,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              color: c == sortedBy ? AppColors.orange : cs.onSurfaceVariant,
+            ),
           ),
         ],
       ),

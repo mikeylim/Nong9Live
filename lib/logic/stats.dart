@@ -150,7 +150,15 @@ class PlayerGameLine {
   final GameResult? result;
   final List<int> score;
 
-  DateTime get when => game.startedAt ?? day?.date ?? game.createdAt;
+  /// When it was played. Stats added days later from the video carry that later start, so a start that isn't on the
+  /// run's night (until 6 am) gives way to the run's own date, in game order.
+  DateTime get when {
+    final start = game.startedAt, date = day?.date;
+    if (date == null) return start ?? game.createdAt;
+    final midnight = DateTime(date.year, date.month, date.day);
+    if (start != null && !start.isBefore(midnight) && start.difference(midnight).inHours < 30) return start;
+    return date.add(Duration(minutes: game.number));
+  }
 }
 
 enum StatsRange {
@@ -168,70 +176,43 @@ enum StatsRange {
       };
 }
 
+/// The leaderboards, in the order they're shown: only what the crew really records. Answer sheets list made
+/// shots and assists, so there's no 3P% (nobody logs missed threes; it would read 100%), rebounds or fouls.
 enum StatCategory {
   points('Points', 'PPG', '🏀'),
-  rebounds('Rebounds', 'RPG', '🧲'),
   assists('Assists', 'APG', '🎯'),
-  steals('Steals', 'SPG', '🥷'),
-  blocks('Blocks', 'BPG', '🚫'),
   winPct('Win %', 'WIN%', '🏆'),
   wins('Wins', 'W', '👑'),
-  impact('Impact', 'GmSc', '⚡'),
-  fgPct('Field goal %', 'FG%', '🎯'),
-  outPct('3-point %', '3P%', '🔥'),
-  ftPct('Free throw %', 'FT%', '🧘'),
-  games('Games played', 'GP', '📅'),
-  airballs('Airballs', 'AIR', '💨'),
-  fouls('Fouls', 'PF', '🟨'),
-  turnovers('Turnovers', 'TO', '🙈');
+  threes('Threes made', '3PM', '🔥'),
+  games('Games played', 'GP', '📅');
 
   const StatCategory(this.label, this.short, this.emoji);
   final String label;
   final String short;
   final String emoji;
 
-  bool get isPercent => this == fgPct || this == outPct || this == ftPct || this == winPct;
-  bool get isTotal => this == wins || this == games;
-
-  /// Leaderboards where "more" is funny rather than good.
-  bool get isShame => this == airballs || this == fouls || this == turnovers;
+  /// A plain count, so there's no minimum number of games to qualify.
+  bool get isTotal => this == wins || this == threes || this == games;
 
   double? valueOf(StatLine l) => switch (this) {
         points => l.per(l.pts),
-        rebounds => l.per(l.reb),
         assists => l.per(l.ast),
-        steals => l.per(l.stl),
-        blocks => l.per(l.blk),
         winPct => l.winPct,
         wins => l.wins.toDouble(),
-        impact => l.per(l.gameScore),
-        fgPct => l.fga >= 10 ? l.fgPct : null,
-        outPct => l.outA >= 5 ? l.outPct : null,
-        ftPct => l.fta >= 5 ? l.ftPct : null,
+        threes => l.outM.toDouble(),
         games => l.gp.toDouble(),
-        airballs => l.airballs.toDouble(),
-        fouls => l.per(l.pf),
-        turnovers => l.per(l.tov),
       };
 
   String format(double v) {
-    if (isPercent) return '${(v * 100).toStringAsFixed(1)}%';
-    if (isTotal || this == airballs) return v.toStringAsFixed(0);
-    return v.toStringAsFixed(1);
+    if (this == winPct) return '${(v * 100).toStringAsFixed(1)}%';
+    return v.toStringAsFixed(isTotal ? 0 : 1);
   }
 
   String detail(StatLine l) => switch (this) {
-        fgPct => '${l.fgm}/${l.fga} FG',
-        outPct => '${l.outM}/${l.outA} 3P',
-        ftPct => '${l.ftm}/${l.fta} FT',
-        winPct || wins => '${l.wins}-${l.losses}',
-        airballs => '${l.gp} GP',
         points => '${l.pts} pts · ${l.gp} GP',
-        rebounds => '${l.reb} reb · ${l.gp} GP',
         assists => '${l.ast} ast · ${l.gp} GP',
-        steals => '${l.stl} stl · ${l.gp} GP',
-        blocks => '${l.blk} blk · ${l.gp} GP',
-        _ => '${l.gp} GP',
+        winPct || wins || games => '${l.wins}-${l.losses}',
+        threes => '${l.gp} GP',
       };
 }
 
@@ -467,14 +448,13 @@ class StatsEngine {
   }
 
   List<LeaderRow> leaders(StatCategory c, {StatsRange range = StatsRange.allTime, int? minGames, DateTime? now}) {
-    final min = c.isTotal || c == StatCategory.airballs ? 1 : (minGames ?? store.settings.minGamesForLeaders);
+    final min = c.isTotal ? 1 : (minGames ?? store.settings.minGamesForLeaders);
     final rows = <LeaderRow>[];
     for (final p in store.allPlayers) {
       final line = career(p.id, range: range, now: now);
       if (line.gp < min) continue;
       final v = c.valueOf(line);
       if (v == null) continue;
-      if (c.isShame && v == 0) continue;
       rows.add(LeaderRow(p, v, line));
     }
     rows.sort((a, b) {
@@ -529,11 +509,7 @@ class StatsEngine {
     final defs = <(String, String, int Function(StatLine))>[
       ('Most points', '🏀', (l) => l.pts),
       ('Most threes', '🔥', (l) => l.outM),
-      ('Most rebounds', '🧲', (l) => l.reb),
       ('Most assists', '🎯', (l) => l.ast),
-      ('Most steals', '🥷', (l) => l.stl),
-      ('Most blocks', '🚫', (l) => l.blk),
-      ('Most airballs', '💨', (l) => l.airballs),
     ];
     final n = now ?? DateTime.now();
     final out = <GameRecord>[];
