@@ -128,7 +128,7 @@ def print_box(box: dict) -> None:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('url')
-    ap.add_argument('--model', default='gemini-4-hydrogen')
+    ap.add_argument('--model', default='gemini-helium')
     ap.add_argument('--fps', type=float, default=2)
     ap.add_argument('--to', type=int, default=11)
     ap.add_argument('--points', default='2,3')

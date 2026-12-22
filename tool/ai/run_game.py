@@ -31,7 +31,7 @@ sys.path.insert(0, str(ROOT / 'tool/ai'))
 import jobs  # noqa: E402
 from gemini import api_key  # noqa: E402
 from gemini_client import Busy, GeminiClient, OutOfQuota  # noqa: E402
-from pipeline import SHIRTS, apply_recheck, youtube_id  # noqa: E402
+from pipeline import MODEL, SHIRTS, apply_recheck, youtube_id  # noqa: E402
 
 OUT = ROOT / 'tool/ai/out'
 VIEWS = ('front', 'back', 'side')
@@ -72,15 +72,16 @@ class LocalStorage:
 class Guarded:
     """Gemini, but a request whose text contains a player's name is never sent."""
 
-    def __init__(self, names):
+    def __init__(self, names, model_name):
         self.names = names
+        self.model_name = model_name
 
     def ask(self, parts):
         text = '\n'.join(p.get('text', '') for p in parts)
         leaked = [n for n in self.names if re.search(rf'\b{re.escape(n)}\b', text, re.IGNORECASE)]
         if leaked:
             raise SystemExit(f'Refusing to send: player names in the request ({", ".join(leaked)})')
-        return GeminiClient(api_key(), budget=3000, reserve=600, waits=(600,)).ask(parts)
+        return GeminiClient(api_key(), model=self.model_name, budget=3000, reserve=600, waits=(600,)).ask(parts)
 
 
 def named(events: list[dict], known: dict[str, str]) -> list[dict]:
@@ -95,6 +96,7 @@ def main():
     ap.add_argument('--black', required=True, help='players in black, comma separated')
     ap.add_argument('--white', required=True, help='players in white, comma separated')
     ap.add_argument('--to', type=int, default=11)
+    ap.add_argument('--model', default=MODEL, help=f'Gemini model (default: the app\'s, {MODEL})')
     ap.add_argument('--dry-run', action='store_true', help='show what is ready, without calling Gemini')
     a = ap.parse_args()
 
@@ -115,7 +117,8 @@ def main():
         print(f'next step: {job["step"]} (nothing sent)')
         return
 
-    model = Guarded(players)
+    model = Guarded(players, a.model)
+    print(f'model {a.model}')
     storage = LocalStorage(game, photos)
     busy = 0
     while job['step'] != 'done':
@@ -128,10 +131,11 @@ def main():
                              '(midnight Pacific); finished steps are saved.')
         except Busy as e:
             busy += 1
-            if busy > 6:
+            # Busy answers count toward the free daily allowance: a few tries, far apart.
+            if busy > 2:
                 raise SystemExit(f'{step}: Gemini is still busy ({e}). Run this again later; finished steps are saved.')
-            print(f'{step}: Gemini is busy, waiting 5 minutes ({busy}/6)', flush=True)
-            time.sleep(300)
+            print(f'{step}: Gemini is busy, waiting 15 minutes ({busy}/2)', flush=True)
+            time.sleep(900)
             continue
         usage = result.pop('usage', [])
         cost = job.setdefault('cost', {'requests': 0, 'input': 0, 'output': 0})

@@ -58,7 +58,7 @@ def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
     url = sys.argv[1]
-    model = sys.argv[2] if len(sys.argv) > 2 else 'gemini-4-hydrogen'
+    model = sys.argv[2] if len(sys.argv) > 2 else 'gemini-helium'
     text, usage = ask_about_video(url, PROMPT, model)
     out = ROOT / 'tool/ai/out'
     out.mkdir(parents=True, exist_ok=True)

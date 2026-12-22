@@ -16,7 +16,7 @@ import json
 import re
 import uuid
 
-MODEL = 'gemini-4-hydrogen'
+MODEL = 'gemini-helium'  # free tier, same price as Gemini 4 Hydrogen (switched 2026-12-22)
 CLIPS_PER_REQUEST = 8  # close-up clips sent together in one re-check request
 
 MADE = ('insideMade', 'outsideMade', 'ftMade')

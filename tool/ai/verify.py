@@ -88,7 +88,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('url')
     ap.add_argument('plays')
-    ap.add_argument('--model', default='gemini-4-hydrogen')
+    ap.add_argument('--model', default='gemini-helium')
     ap.add_argument('--fps', type=float, default=8)
     ap.add_argument('--roster', help='roster file (default: the one the play-by-play used)')
     ap.add_argument('--only', help='re-check just the basket at this time (mm:ss)')

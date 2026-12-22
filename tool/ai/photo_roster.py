@@ -101,7 +101,7 @@ def main():
     ap.add_argument('--team', action='append', help='"colour=Name1,Name2,..." (or use --crew + --game)')
     ap.add_argument('--crew', help='crew snapshot from fetch_games.cjs: heights, and line-ups with --game')
     ap.add_argument('--game', type=int, help='game number in the app for this video (needs --crew)')
-    ap.add_argument('--model', default='gemini-4-hydrogen')
+    ap.add_argument('--model', default='gemini-helium')
     a = ap.parse_args()
 
     vid = youtube_url(a.url).split('v=')[1]
