@@ -14,8 +14,14 @@ class StatLine {
   int pts = 0, ftm = 0, fta = 0, inM = 0, inA = 0, outM = 0, outA = 0;
   int reb = 0, ast = 0, stl = 0, blk = 0, tov = 0, pf = 0, airballs = 0;
 
+  /// Baskets that came off a teammate's pass.
+  int assisted = 0;
+
   int get fgm => inM + outM;
   int get fga => inA + outA;
+
+  /// Baskets with no assist: the player made the shot happen.
+  int get solo => fgm - assisted;
 
   static double? _pct(int m, int a) => a == 0 ? null : m / a;
   double? get fgPct => _pct(fgm, fga);
@@ -84,6 +90,7 @@ class StatLine {
     tov += o.tov;
     pf += o.pf;
     airballs += o.airballs;
+    assisted += o.assisted;
   }
 }
 
@@ -305,6 +312,10 @@ class StatsEngine {
     ];
     final totals = [StatLine()..gp = 1, StatLine()..gp = 1];
     final extras = store.settings.trackExtras;
+    final passedTo = {
+      for (final e in events)
+        if (e.type == EventType.assist) e.linkedId,
+    };
     for (final e in events) {
       if (e.team < 0 || e.team > 1) continue;
       if (e.type.isExtra && !extras) continue;
@@ -312,14 +323,9 @@ class StatsEngine {
       final pid = e.playerId;
       if (pid == null) continue;
       // Credit the player even if they were moved between teams mid-game.
-      final line = players[e.team][pid] ?? players[1 - e.team][pid];
-      if (line != null) {
-        line.add(e);
-      } else {
-        players[e.team][pid] = StatLine()
-          ..gp = 1
-          ..add(e);
-      }
+      final line = players[e.team][pid] ?? players[1 - e.team][pid] ?? (players[e.team][pid] = StatLine()..gp = 1);
+      line.add(e);
+      if (e.type.isMade && e.type.isFieldGoal && passedTo.contains(e.id)) line.assisted++;
     }
     final scores = teamScores(events);
     final winner = g.isFinished ? leaderIndex(scores) : null;

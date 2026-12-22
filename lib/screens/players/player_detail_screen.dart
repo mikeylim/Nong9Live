@@ -587,10 +587,7 @@ class _PlayStyleCard extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                a == StyleAxis.winning ? a.text(s.line) : formatAvg(a.valueOf(s.line)),
-                                style: scoreStyle(18, weight: FontWeight.w800),
-                              ),
+                              Text(formatAvg(a.valueOf(s.line)), style: scoreStyle(18, weight: FontWeight.w800)),
                             ],
                           ),
                         ),
@@ -602,6 +599,7 @@ class _PlayStyleCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               'Per game, from $games games. The outer edge is the best in the crew (👑). '
+              'Solo baskets are the ones without an assist. '
               "${axes.contains(StyleAxis.defense) ? 'Hustle' : 'Defense, hustle'} and missed shots aren't recorded, "
               "so they don't show here.",
               style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),

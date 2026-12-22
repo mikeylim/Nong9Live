@@ -220,6 +220,8 @@ void main() {
       expect(ann.tags[1].why, startsWith('86%'));
       expect(ann.tags.first.why, '4.0 points a game, #1 in the crew');
       expect(ann.levels.keys, isNot(contains(StyleAxis.defense)));
+      expect(ann.leads, contains(StyleAxis.offPass));
+      expect([ann.line.assisted, ann.line.solo], [ann.line.fgm, 0], reason: 'every basket off a pass');
     });
 
     test('waits for enough games, and counts newcomers as average when balancing teams', () {

@@ -1,14 +1,15 @@
-import '../models/game_event.dart';
 import '../models/player.dart';
 import 'stats.dart';
 
-/// What a player's profile is measured on. Everything comes from recorded games; nobody types these in.
+/// What a player's profile is measured on, per game. Everything comes from recorded games; nobody types these in.
+/// Winning isn't one: it's the team's result, not a way of playing.
 enum StyleAxis {
   scoring('Scoring', 'PTS'),
   inside('Inside', '2PT'),
   threes('Threes', '3PT'),
   passing('Passing', 'AST'),
-  winning('Winning', 'WIN'),
+  offPass('Off a pass', 'CATCH'),
+  solo('Solo baskets', 'SOLO'),
   rebounding('Rebounds', 'REB'),
   defense('Steals + blocks', 'DEF');
 
@@ -24,14 +25,11 @@ enum StyleAxis {
     inside => l.per(l.inM),
     threes => l.per(l.outM),
     passing => l.per(l.ast),
-    winning => l.winPct ?? 0,
+    offPass => l.per(l.assisted),
+    solo => l.per(l.solo),
     rebounding => l.per(l.reb),
     defense => l.per(l.stl + l.blk),
   };
-
-  /// The real number behind it: "3.5 a game", or "71%" for winning.
-  String text(StatLine l) =>
-      this == winning ? '${(valueOf(l) * 100).round()}%' : '${valueOf(l).toStringAsFixed(1)} a game';
 }
 
 /// Something a player stands out for, with the numbers that say so.
@@ -99,8 +97,11 @@ class CrewStyles {
 
   /// For balancing random teams, 0..10: scoring, passing and winning. Someone without enough games counts as average.
   double strength(Player p) {
+    double wins(StatLine l) => l.winPct ?? 0;
+    final bestWins = _lines.values.fold(0.0, (m, l) => wins(l) > m ? wins(l) : m);
     double of(StatLine l) =>
-        (_level(StyleAxis.scoring, l) + _level(StyleAxis.passing, l) + _level(StyleAxis.winning, l)) / 3;
+        (_level(StyleAxis.scoring, l) + _level(StyleAxis.passing, l) + (bestWins == 0 ? 0 : 10 * wins(l) / bestWins)) /
+        3;
     final l = _lines[p.id];
     if (l != null) return of(l);
     if (_lines.isEmpty) return 5;
@@ -113,15 +114,7 @@ class CrewStyles {
     String per(StyleAxis a, String what) =>
         '${a.valueOf(l).toStringAsFixed(1)} $what a game, #${_rank(a, l)} in the crew';
     bool top(StyleAxis a, int made, int atLeast) => axes.contains(a) && made >= atLeast && _rank(a, l) <= 3;
-    var teamPts = 0, baskets = 0, assisted = 0;
-    for (final g in stats.gameLog(playerId)) {
-      teamPts += g.score[g.team];
-      final events = stats.store.eventsFor(g.game.id);
-      for (final e in events.where((e) => e.playerId == playerId && e.type.isMade && e.type.isFieldGoal)) {
-        baskets++;
-        if (events.any((x) => x.type == EventType.assist && x.linkedId == e.id)) assisted++;
-      }
-    }
+    final teamPts = stats.gameLog(playerId).fold(0, (sum, g) => sum + g.score[g.team]);
     final share = teamPts == 0 ? 0.0 : l.pts / teamPts;
     return [
       if (top(StyleAxis.scoring, l.pts, 10)) StyleTag('Go-to scorer', per(StyleAxis.scoring, 'points')),
@@ -130,8 +123,8 @@ class CrewStyles {
       if (top(StyleAxis.threes, l.outM, 3)) StyleTag('Three-point threat', per(StyleAxis.threes, 'threes')),
       if (top(StyleAxis.inside, l.inM, 5)) StyleTag('Scores inside', per(StyleAxis.inside, 'twos')),
       if (top(StyleAxis.passing, l.ast, 3)) StyleTag('Sets up teammates', per(StyleAxis.passing, 'assists')),
-      if (baskets >= 5 && assisted / baskets >= 0.6)
-        StyleTag('Gets open', '$assisted of $baskets baskets came off a pass'),
+      if (l.fgm >= 5 && l.assisted / l.fgm >= 0.6)
+        StyleTag('Gets open', '${l.assisted} of ${l.fgm} baskets came off a pass'),
       if (top(StyleAxis.rebounding, l.reb, 5)) StyleTag('Rebounder', per(StyleAxis.rebounding, 'rebounds')),
       if (top(StyleAxis.defense, l.stl + l.blk, 3)) StyleTag('Defender', per(StyleAxis.defense, 'steals + blocks')),
     ];
