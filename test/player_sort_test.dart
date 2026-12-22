@@ -101,8 +101,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('players sort by name, stat and team', (tester) async {
+  testWidgets('players start by team; then by name or stat', (tester) async {
     await open(tester, const PlayersScreen());
+    expect(find.text('DARK · 2'), findsOneWidget);
+    expect(find.text('LIGHT · 2'), findsOneWidget);
+    expect(find.text('NO TEAM · 1'), findsOneWidget);
+    expect(order(tester).last, 'Guest');
+
+    await sortBy(tester, 'A–Z');
+    expect(find.text('DARK · 2'), findsNothing);
     expect(order(tester), ['Ann', 'Bo', 'Cy', 'Di', 'Guest']);
 
     await sortBy(tester, 'PPG');
@@ -114,10 +121,16 @@ void main() {
 
     await sortBy(tester, 'Team');
     expect(find.text('DARK · 2'), findsOneWidget);
-    expect(find.text('LIGHT · 2'), findsOneWidget);
-    expect(find.text('NO TEAM · 1'), findsOneWidget);
-    expect(order(tester).last, 'Guest');
     expect(find.text('RPG'), findsNothing);
+  });
+
+  testWidgets('a crew without teams just sees everyone by name', (tester) async {
+    for (final t in [...store.teams]) {
+      store.saveTeam(t..archived = true);
+    }
+    await open(tester, const PlayersScreen());
+    expect(find.textContaining('NO TEAM'), findsNothing);
+    expect(order(tester), ['Ann', 'Bo', 'Cy', 'Di', 'Guest']);
   });
 
   testWidgets('a hot first game does not top players who qualify', (tester) async {

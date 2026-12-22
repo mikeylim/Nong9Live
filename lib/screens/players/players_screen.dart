@@ -13,8 +13,8 @@ import 'player_edit_screen.dart';
 
 /// How the Players screen is ordered: by name, grouped by team, or by a stat (best first).
 enum PlayerSort {
-  name('A–Z'),
   team('Team'),
+  name('A–Z'),
   points('PPG', StatCategory.points),
   assists('APG', StatCategory.assists),
   winPct('WIN%', StatCategory.winPct),
@@ -40,12 +40,12 @@ class _PlayersScreenState extends State<PlayersScreen> {
   String _query = '';
   bool _showArchived = false;
   bool _teams = false;
-  PlayerSort _sort = PlayerSort.name;
+  PlayerSort _sort = PlayerSort.team;
 
   /// [players] (already by name) in the chosen order, in groups: one per team when sorting by team, else just one
   /// without a title.
   List<(String?, List<Player>)> _groups(AppStore store, StatsEngine stats, List<Player> players) {
-    if (_sort == PlayerSort.team) {
+    if (_sort == PlayerSort.team && store.teams.isNotEmpty) {
       return [
         for (final t in store.teams) (t.name, players.where((p) => store.teamOf(p.id)?.id == t.id).toList()),
         ('No team', players.where((p) => store.teamOf(p.id) == null).toList()),
