@@ -7,6 +7,8 @@
 //    "sides": [{"shirt": "black", "team": "Team A", "players": ["..."]}, {"shirt": "white", ...}],
 //    "aliases": {"name on the sheet": "name in the app"}, "final_score": {"black": 11, "white": 4},
 //    "baskets": [{"t": "02:26", "team": "black", "scorer": "...", "points": 2, "assist": "... or none"}]}
+// A game paused and continued in a second video: "videos": [{"url": "...", "title": "...", "seconds": 195}, {...}]
+// in place of "video"/"title", "pause_seconds" between them (default 60), and "part": 2 on the second video's baskets.
 //
 // Without --apply it only shows what it would add. It stops if a name is unknown, the baskets don't add up to
 // the final score, or the run already has a game with that number. The game is finished (it counts in the stats),
@@ -60,7 +62,18 @@ function build(sheet, players, teams, day) {
   };
   const start = new Date(`${sheet.date}T20:00:00`);
   start.setMinutes((sheet.number - 1) * 12);
-  const at = (s) => local(new Date(start.getTime() + s * 1000));
+  const parts = sheet.videos || [{ url: sheet.video, title: sheet.title }];
+  const anchors = [];
+  parts.forEach((p, i) => {
+    if (i && !parts[i - 1].seconds) throw new Error(`video ${i} needs "seconds" (its length) to place the next one`);
+    anchors.push(i ? anchors[i - 1] + (parts[i - 1].seconds + (sheet.pause_seconds ?? 60)) * 1000 : start.getTime());
+  });
+  const momentOf = (b, extra = 0) => {
+    const part = (b.part || 1) - 1;
+    if (!(part in anchors)) throw new Error(`${b.t}: there is no video ${b.part}`);
+    return anchors[part] + (secs(b.t) + extra) * 1000;
+  };
+  const at = (b, extra) => local(new Date(momentOf(b, extra)));
   const id = crypto.randomUUID();
   const sides = sheet.sides.map((s) => {
     const team = teams.find((t) => t.name === s.team);
@@ -74,13 +87,14 @@ function build(sheet, players, teams, day) {
     const scorer = find(b.scorer);
     if (!sides[team].playerIds.includes(scorer)) throw new Error(`${b.t}: ${b.scorer} isn't on the ${b.team} side`);
     const type = { 1: 'ftMade', 2: 'insideMade', 3: 'outsideMade' }[b.points];
-    const shot = { id: crypto.randomUUID(), gameId: id, team, playerId: scorer, type, points: b.points, at: at(secs(b.t)) };
+    const shot = { id: crypto.randomUUID(), gameId: id, team, playerId: scorer, type, points: b.points, at: at(b) };
     events.push(shot);
+    b.shotId = shot.id;
     score[b.team] = (score[b.team] || 0) + b.points;
     if (b.assist && b.assist !== 'none') {
       const passer = find(b.assist);
       if (!sides[team].playerIds.includes(passer) || passer === scorer) throw new Error(`${b.t}: check the assist by ${b.assist}`);
-      events.push({ id: crypto.randomUUID(), gameId: id, team, playerId: passer, type: 'assist', points: 0, linkedId: shot.id, at: at(secs(b.t) + 0.5) });
+      events.push({ id: crypto.randomUUID(), gameId: id, team, playerId: passer, type: 'assist', points: 0, linkedId: shot.id, at: at(b, 0.5) });
     }
   }
   for (const s of sheet.sides) {
@@ -88,14 +102,19 @@ function build(sheet, players, teams, day) {
       throw new Error(`baskets add up to ${JSON.stringify(score)}, not ${JSON.stringify(sheet.final_score)}`);
     }
   }
-  const last = Math.max(...sheet.baskets.map((b) => secs(b.t)));
-  const vid = sheet.video.match(/(?:youtu\.be\/|v=)([A-Za-z0-9_-]{11})/)[1];
+  events.sort((a, b) => a.at.localeCompare(b.at));
+  const last = Math.max(...sheet.baskets.map((b) => momentOf(b)));
+  const videos = parts.map((p, i) => {
+    const vid = p.url.match(/(?:youtu\.be\/|v=)([A-Za-z0-9_-]{11})/)[1];
+    return { id: crypto.randomUUID(), url: `https://youtu.be/${vid}`, videoId: vid, title: p.title || null, anchorMs: anchors[i],
+      ...(p.seconds ? { durationSec: p.seconds } : {}) };
+  });
   return {
     id, gameDayId: day.id, number: sheet.number, teams: sides,
     rules: { scoring: 'standard', targetScore: sheet.to || 11, winByTwo: false, minutes: null },
-    status: 'finished', createdAt: at(0), startedAt: at(0), endedAt: at(last + 2),
+    status: 'finished', createdAt: local(start), startedAt: local(start), endedAt: local(new Date(last + 2000)),
     clockRemainingMs: null, clockStartedAt: null, mvpOverrideId: null,
-    videos: [{ id: crypto.randomUUID(), url: `https://youtu.be/${vid}`, videoId: vid, title: sheet.title || null, anchorMs: start.getTime() }],
+    videos,
     events,
   };
 }
@@ -130,10 +149,11 @@ function build(sheet, players, teams, day) {
         const subs = t.playerIds.filter((p) => !teams.find((x) => x.id === t.teamId).playerIds.includes(p));
         console.log(`  ${t.name}: ${t.playerIds.map((p) => name[p] + (subs.includes(p) ? ' (sub)' : '')).join(', ')}`);
       });
+      if (g.videos.length > 1) g.videos.forEach((v, i) => console.log(`  video ${i + 1}: ${v.url} (${v.title}) from ${local(new Date(v.anchorMs)).slice(11, 19)}`));
       sheet.baskets.forEach((b) => {
-        const shot = g.events.find((e) => e.points && e.at === local(new Date(new Date(g.startedAt).getTime() + secs(b.t) * 1000)));
+        const shot = g.events.find((e) => e.id === b.shotId);
         const ast = g.events.find((e) => e.linkedId === shot.id);
-        console.log(`  ${b.t} ${b.team} ${name[shot.playerId]} ${shot.points}${ast ? ` (assist ${name[ast.playerId]})` : ''}`);
+        console.log(`  ${b.part ? `[video ${b.part}] ` : ''}${b.t} ${b.team} ${name[shot.playerId]} ${shot.points}${ast ? ` (assist ${name[ast.playerId]})` : ''}`);
       });
       const here = attendees.get(day.id) || new Set(day.attendeeIds || []);
       const before = here.size;
