@@ -20,6 +20,11 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="Pickup basketball scorekeeper, stats & highlights">
 
+  <!-- The preview card under the link in a chat -->
+  <meta property="og:title" content="Nong9 Live">
+  <meta property="og:description" content="Our games, scores and stats">
+  <meta property="og:image" content="https://nong9-live.web.app/icons/Icon-512.png">
+
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -53,6 +58,63 @@
   </script>
 </head>
 <body>
-  <script src="flutter_bootstrap.js" async></script>
+  <div id="leave-kakao" hidden>
+    <style>
+      #leave-kakao:not([hidden]) { position: fixed; inset: 0; background: #161925; color: #fff; display: flex;
+        flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 28px;
+        text-align: center; font: 17px/1.45 -apple-system, Roboto, sans-serif; }
+      #leave-kakao img { width: 96px; height: 96px; border-radius: 22px; }
+      #leave-kakao h1 { font-size: 24px; margin: 0; }
+      #leave-kakao p { margin: 0; max-width: 320px; color: #c4c8d6; }
+      #leave-kakao a { box-sizing: border-box; width: 100%; max-width: 320px; padding: 15px; border-radius: 28px;
+        background: #ff6b1a; color: #fff; font-weight: 700; text-decoration: none; }
+      #leave-kakao button { background: none; border: 0; padding: 12px; color: #c4c8d6; font: inherit;
+        text-decoration: underline; }
+    </style>
+    <img src="icons/Icon-192.png" alt="">
+    <h1>Opening in your browser…</h1>
+    <p>Nong9 Live works best outside KakaoTalk. If nothing happens, tap the button.</p>
+    <a id="open-browser">Open in browser</a>
+    <button id="stay-in-kakao" type="button">Continue in KakaoTalk</button>
+  </div>
+  <script>
+    (function () {
+      function startApp() {
+        var app = document.createElement('script');
+        app.src = 'flutter_bootstrap.js';
+        app.async = true;
+        document.body.appendChild(app);
+      }
+      if (!/KAKAOTALK/i.test(navigator.userAgent)) return startApp();
+
+      // KakaoTalk opens links in a browser of its own: no home screen icon, and a login of its own. This KakaoTalk
+      // address hands the page to the phone's browser. It isn't in Kakao's documentation, so there's always a way on.
+      var leave = document.getElementById('leave-kakao');
+      var open = document.getElementById('open-browser');
+      var outside = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href);
+      open.href = outside;
+      open.addEventListener('click', function () {
+        if (!/Android/.test(navigator.userAgent)) return;
+        // Still here a moment later: ask Android itself to open the page.
+        setTimeout(function () {
+          if (document.hidden) return;
+          location.href = 'intent://' + location.host + location.pathname + location.search +
+            '#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end';
+        }, 1500);
+      });
+      document.getElementById('stay-in-kakao').addEventListener('click', function () {
+        leave.hidden = true;
+        viewport.remove();
+        startApp();
+      });
+      // Flutter sets its own viewport when it starts; until then this page needs one to be readable on a phone.
+      var viewport = document.createElement('meta');
+      viewport.name = 'viewport';
+      viewport.content = 'width=device-width, initial-scale=1';
+      document.head.appendChild(viewport);
+      leave.hidden = false;
+      location.href = outside;
+    })();
+  </script>
 </body>
 </html>
