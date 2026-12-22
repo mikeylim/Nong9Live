@@ -53,6 +53,14 @@ class TeamsView extends StatelessWidget {
         if (standings.any((r) => r.gp > 0)) ...[
           const SectionHeader('Standings', padding: EdgeInsets.fromLTRB(4, 8, 0, 6)),
           _Standings(rows: standings),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+            child: Text(
+              'Counts every finished game. GP = games played, +/- = points for minus against. '
+              'Ranked by win rate, since teams can play different numbers of games.',
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+            ),
+          ),
         ],
         if (teams.isNotEmpty) SectionHeader('Teams · ${teams.length}', padding: const EdgeInsets.fromLTRB(4, 16, 0, 6)),
         for (final t in teams) _TeamCard(team: t, record: records[t.id]),
@@ -237,7 +245,7 @@ class _Standings extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     TextStyle head = TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: cs.onSurfaceVariant);
     Widget cell(String s, {TextStyle? style}) => SizedBox(
-      width: 40,
+      width: 36,
       child: Text(s, textAlign: TextAlign.right, style: style),
     );
     return Card(
@@ -250,6 +258,7 @@ class _Standings extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(child: Text('TEAM', style: head)),
+                  cell('GP', style: head),
                   cell('W', style: head),
                   cell('L', style: head),
                   cell('+/-', style: head),
@@ -280,6 +289,7 @@ class _Standings extends StatelessWidget {
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
+                      cell('${rows[i].gp}'),
                       cell('${rows[i].wins}', style: const TextStyle(fontWeight: FontWeight.w800)),
                       cell('${rows[i].losses}'),
                       cell(
