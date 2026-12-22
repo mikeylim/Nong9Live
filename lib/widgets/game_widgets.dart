@@ -96,7 +96,8 @@ class GameScoreCard extends StatelessWidget {
         children: [
           TeamSwatch(color: team.color, size: 16),
           const SizedBox(width: 10),
-          Flexible(
+          // The name takes the spare room, so the bubbles, trophy and score sit in the same place on both rows.
+          Expanded(
             child: Text(
               team.name,
               maxLines: 1,
@@ -108,12 +109,22 @@ class GameScoreCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(child: AvatarStack(players: players, size: 22)),
-          if (won) const Padding(padding: EdgeInsets.only(right: 6), child: Text('🏆', style: TextStyle(fontSize: 16))),
-          Text(
-            '${box.scores[t]}',
-            style: scoreStyle(30, color: lost ? cs.onSurfaceVariant : cs.onSurface),
+          const SizedBox(width: 8),
+          AvatarStack(players: players, size: 22, shrinkWrap: true),
+          SizedBox(
+            width: 28,
+            child: won ? const Text('🏆', textAlign: TextAlign.center, style: TextStyle(fontSize: 16)) : null,
+          ),
+          SizedBox(
+            width: 40,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                '${box.scores[t]}',
+                style: scoreStyle(30, color: lost ? cs.onSurfaceVariant : cs.onSurface),
+              ),
+            ),
           ),
         ],
       ),
@@ -122,17 +133,22 @@ class GameScoreCard extends StatelessWidget {
 }
 
 class AvatarStack extends StatelessWidget {
-  const AvatarStack({super.key, required this.players, this.size = 26, this.max = 6});
+  const AvatarStack({super.key, required this.players, this.size = 26, this.max = 6, this.shrinkWrap = false});
   final List<Player> players;
   final double size;
   final int max;
+
+  /// Only as wide as the bubbles (for a row that isn't giving it all the room left).
+  final bool shrinkWrap;
 
   @override
   Widget build(BuildContext context) {
     final shown = players.take(max).toList();
     final extra = players.length - shown.length;
     final bg = Theme.of(context).colorScheme.surfaceContainer;
+    final width = shown.isEmpty ? 0.0 : (shown.length - 1) * size * 0.78 + size + (extra > 0 ? 8 + 26 : 0);
     return SizedBox(
+      width: shrinkWrap ? width : null,
       height: size + 4,
       child: Stack(
         children: [
