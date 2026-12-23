@@ -158,10 +158,23 @@ void main() {
   testWidgets('leaderboards: PPG, APG, WIN%, W first, and nothing the crew does not record', (tester) async {
     expect(StatCategory.shown(extras: false).map((c) => c.short), ['PPG', 'APG', 'WIN%', 'W', '3PM', 'GP']);
     await open(tester, const StatsScreen());
+    expect(find.text('Last 2 weeks'), findsOneWidget);
+    expect(find.text('This year'), findsNothing);
     for (final gone in ['Rebounds', 'Steals', 'Blocks', 'Airballs', 'Fouls', 'Turnovers', 'FG%', 'FT%']) {
       expect(find.textContaining(gone), findsNothing, reason: gone);
     }
     expect(StatsEngine(store).records().map((r) => r.label), everyElement(isNot(contains('rebounds'))));
+  });
+
+  test('last 2 weeks and last 30 days go by the date of the run', () {
+    final stats = StatsEngine(store); // three games on Dec 15
+    int games(StatsRange r, DateTime now) => stats.career(p['Di']!.id, range: r, now: now).gp;
+    expect(StatsRange.values.map((r) => r.label), ['All time', 'Last 30 days', 'Last 2 weeks']);
+    expect(games(StatsRange.last14, DateTime(2026, 12, 29, 23, 50)), 3, reason: 'two weeks later, all evening');
+    expect(games(StatsRange.last14, DateTime(2026, 12, 30, 0, 10)), 0);
+    expect(games(StatsRange.last30, DateTime(2027, 1, 14, 23)), 3, reason: 'a new year changes nothing');
+    expect(games(StatsRange.last30, DateTime(2027, 1, 15)), 0);
+    expect(games(StatsRange.allTime, DateTime(2028)), 3);
   });
 
   test('a game added days later still counts on the night it was played', () {

@@ -189,17 +189,21 @@ class PlayerGameLine {
 
 enum StatsRange {
   allTime('All time'),
-  thisYear('This year'),
-  last30('Last 30 days');
+  last30('Last 30 days', 30),
+  last14('Last 2 weeks', 14);
 
-  const StatsRange(this.label);
+  const StatsRange(this.label, [this.days]);
   final String label;
 
-  bool includes(DateTime d, DateTime now) => switch (this) {
-        StatsRange.allTime => true,
-        StatsRange.thisYear => d.year == now.year,
-        StatsRange.last30 => now.difference(d).inDays <= 30,
-      };
+  /// How many days back it goes; null for everything.
+  final int? days;
+
+  /// Counted in whole days, so a run doesn't drop out partway through an evening.
+  bool includes(DateTime d, DateTime now) {
+    final back = days;
+    if (back == null) return true;
+    return DateTime.utc(now.year, now.month, now.day).difference(DateTime.utc(d.year, d.month, d.day)).inDays <= back;
+  }
 }
 
 /// The leaderboards, in the order they're shown: only what the crew really records. Answer sheets list made
@@ -480,7 +484,7 @@ class StatsEngine {
 
   List<PlayerGameLine> gameLog(String playerId, {StatsRange range = StatsRange.allTime, DateTime? now}) {
     final n = now ?? DateTime.now();
-    return (_allLogs[playerId] ?? const []).where((l) => range.includes(l.when, n)).toList();
+    return (_allLogs[playerId] ?? const []).where((l) => range.includes(l.date, n)).toList();
   }
 
   StatLine career(String playerId, {StatsRange range = StatsRange.allTime, DateTime? now}) {
