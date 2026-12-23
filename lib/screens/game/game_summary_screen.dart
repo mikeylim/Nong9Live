@@ -24,6 +24,7 @@ import '../review/draft_review_screen.dart';
 import '../review/edit_teams.dart';
 import '../video/video_screen.dart';
 import '../video/video_widgets.dart';
+import 'baskets_screen.dart';
 import 'live_game_screen.dart';
 import 'team_builder_screen.dart';
 
@@ -204,6 +205,30 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
     );
   }
 
+  void _openBaskets(Game g) =>
+      Navigator.push(context, MaterialPageRoute(builder: (_) => BasketsScreen(gameId: g.id)));
+
+  /// A played game being typed in by hand.
+  Widget _typeInCard(AppStore store, Game g, int baskets) => Card(
+    color: AppColors.orange.withValues(alpha: 0.14),
+    margin: const EdgeInsets.only(bottom: 10),
+    child: ListTile(
+      leading: const Text('✍️', style: TextStyle(fontSize: 26)),
+      title: Text(
+        baskets == 0 ? 'No baskets yet' : '$baskets basket${baskets == 1 ? '' : 's'} so far',
+        style: const TextStyle(fontWeight: FontWeight.w800),
+      ),
+      subtitle: Text(
+        store.canEdit
+            ? 'It joins the stats when you finish it.'
+            : 'A scorekeeper is adding this game. It counts once they finish.',
+      ),
+      trailing: store.canEdit
+          ? FilledButton(onPressed: () => _openBaskets(g), child: Text(baskets == 0 ? 'Type it in' : 'Continue'))
+          : null,
+    ),
+  );
+
   void _watch(Game g, VideoLink v, {bool runLevel = false}) => Navigator.push(
         context,
         MaterialPageRoute(
@@ -316,6 +341,8 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                       _pickMvp(store, g);
                     } else if (v == 'teams') {
                       await editTeamsAndShirts(context, store, g);
+                    } else if (v == 'baskets') {
+                      _openBaskets(g);
                     } else if (v == 'number') {
                       await changeGameNumber(context, store, g);
                     } else if (v == 'delete') {
@@ -344,6 +371,7 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                                 : 'Reopen & fix stats',
                       ),
                     ),
+                    if (g.isFinished) const PopupMenuItem(value: 'baskets', child: Text('Edit baskets & times')),
                     const PopupMenuItem(value: 'mvp', child: Text('Choose MVP')),
                     if (!g.isLive) const PopupMenuItem(value: 'teams', child: Text('Edit teams & shirts')),
                     const PopupMenuItem(value: 'number', child: Text('Change game number')),
@@ -356,7 +384,9 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
             children: [
               if (aiJobsOf(context) case final jobs? when AiStatsCard.fits(g, store))
-                AiStatsCard(game: g, jobs: jobs, store: store),
+                AiStatsCard(game: g, jobs: jobs, store: store, onTypeIn: () => _openBaskets(g))
+              else if (g.isDraft && g.aiDraft == null)
+                _typeInCard(store, g, events.where((e) => e.type.isMade).length),
               if (g.aiDraft != null) _aiDraftCard(store, g),
               _FinalBoard(box: box, dayLabel: day == null ? null : formatDay(day.date)),
               if (mvp != null) ...[
@@ -538,7 +568,7 @@ class _FinalBoard extends StatelessWidget {
                   if (g.isLive && !g.isFixing)
                     const LivePill()
                   else if (g.isDraft)
-                    const Pill('AI DRAFT', color: AppColors.orange)
+                    Pill(g.draftLabel, color: AppColors.orange)
                   else
                     const Pill('FINAL', color: Colors.white70),
                 ],

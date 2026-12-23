@@ -208,6 +208,9 @@ class Game {
   bool get isLive => status == GameStatus.live;
   bool get isDraft => status == GameStatus.draft;
 
+  /// What a draft is called on its cards.
+  String get draftLabel => aiDraft == null ? 'DRAFT' : 'AI DRAFT';
+
   /// Reopened after the game to fix stats: it keeps its length ([endedAt]),
   /// and new plays go at the end with no video time.
   bool get isFixing => isLive && endedAt != null;

@@ -51,7 +51,7 @@ class GameScoreCard extends StatelessWidget {
                   if (g.isLive && !g.isFixing)
                     const LivePill()
                   else if (g.isDraft)
-                    const Pill('AI DRAFT', color: AppColors.orange)
+                    Pill(g.draftLabel, color: AppColors.orange)
                   else
                     Pill('FINAL', color: cs.onSurfaceVariant),
                 ],

@@ -57,6 +57,9 @@ abstract class AiJobBackend {
 
   /// Asks for stats from the game's video (again, if a job failed).
   Future<void> request(String gameId, {required String videoId});
+
+  /// Takes back a request the AI isn't working on right now.
+  Future<void> cancel(String gameId);
 }
 
 class FirestoreAiJobs implements AiJobBackend {
@@ -79,6 +82,9 @@ class FirestoreAiJobs implements AiJobBackend {
     'step': 'roster',
     'requestedAt': FieldValue.serverTimestamp(),
   });
+
+  @override
+  Future<void> cancel(String gameId) => _doc(gameId).delete();
 }
 
 /// The crew's AI jobs, or null when there's no cloud crew (the AI runs on

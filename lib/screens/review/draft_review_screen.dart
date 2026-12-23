@@ -3,14 +3,15 @@ import 'package:provider/provider.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../../data/app_store.dart';
+import '../../logic/basket_log.dart';
 import '../../logic/draft_review.dart';
 import '../../logic/scoring.dart';
 import '../../logic/youtube.dart';
 import '../../models/ai_draft.dart';
 import '../../models/game.dart';
 import '../../models/game_event.dart';
-import '../../models/player.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/basket_editor.dart';
 import '../../widgets/common.dart';
 import '../game/game_summary_screen.dart';
 import 'edit_teams.dart';
@@ -78,49 +79,52 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
   Future<void> _edit(DraftReview review, {DraftPlay? play, DraftGap? gap}) async {
     final paused = await _pausedAt();
     if (!mounted) return;
-    final g = review.game;
-    final result = await showModalBottomSheet<_Edit>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => _PlayEditor(
-        game: g,
-        store: _store,
-        start: play != null
-            ? _Edit(play.team, play.type, play.playerId, play.assistId, play.videoSec)
-            : _Edit(
-                0,
-                gap == null || gap.points >= 3 ? EventType.outsideMade : EventType.insideMade,
-                null,
-                null,
-                gap?.toSec ?? paused ?? 0,
-              ),
-        pausedAt: paused,
-        isNew: play == null,
-      ),
+    final answer = await showBasketEditor(
+      context,
+      game: review.game,
+      store: _store,
+      start: play != null
+          ? BasketEdit(
+              team: play.team,
+              type: play.type,
+              playerId: play.playerId,
+              assistId: play.assistId,
+              sec: play.videoSec,
+            )
+          : BasketEdit(
+              type: gap == null || gap.points >= 3 ? EventType.outsideMade : EventType.insideMade,
+              sec: gap?.toSec ?? paused ?? 0,
+            ),
+      pausedAt: paused,
+      videoLength: review.video?.durationSec,
+      timeRequired: true,
+      saveLabel: play == null ? 'Add it' : 'Save and count it',
+      removeLabel: play == null ? null : 'Not a basket',
     );
-    if (result == null || !mounted) return;
-    if (result.notABasket && play != null) {
-      review.reject(play);
+    if (answer == null || !mounted) return;
+    final b = answer.basket;
+    if (b == null) {
+      review.reject(play!);
       return;
     }
     if (play == null) {
       review.add(
-        team: result.team,
-        type: result.type,
-        videoSec: result.videoSec,
-        playerId: result.playerId,
-        assistId: result.assistId,
+        team: b.team!,
+        type: b.type,
+        videoSec: b.sec!,
+        playerId: b.playerId,
+        assistId: b.assistId,
         offCamera: gap != null,
       );
       if (gap != null) review.resolve(gap);
       return;
     }
     play
-      ..team = result.team
-      ..type = result.type
-      ..playerId = result.playerId
-      ..assistId = result.assistId
-      ..videoSec = result.videoSec;
+      ..team = b.team!
+      ..type = b.type
+      ..playerId = b.playerId
+      ..assistId = b.assistId
+      ..videoSec = b.sec!;
     review.accept(play);
   }
 
@@ -499,180 +503,6 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
                     TextButton(onPressed: () => review.undo(p), child: Text(p.addedByHand ? 'Remove' : 'Undo')),
                   ],
                 ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The reviewer's answer for one basket.
-class _Edit {
-  _Edit(this.team, this.type, this.playerId, this.assistId, this.videoSec, {this.notABasket = false});
-  int team;
-  EventType type;
-  String? playerId;
-  String? assistId;
-  double videoSec;
-  final bool notABasket;
-}
-
-class _PlayEditor extends StatefulWidget {
-  const _PlayEditor({required this.game, required this.store, required this.start, required this.isNew, this.pausedAt});
-  final Game game;
-  final AppStore store;
-  final _Edit start;
-  final bool isNew;
-  final double? pausedAt;
-
-  @override
-  State<_PlayEditor> createState() => _PlayEditorState();
-}
-
-class _PlayEditorState extends State<_PlayEditor> {
-  late final _Edit e = _Edit(
-    widget.start.team,
-    widget.start.type,
-    widget.start.playerId,
-    widget.start.assistId,
-    widget.start.videoSec,
-  );
-
-  List<Player> _side(int t) => widget.game.teams[t].playerIds.map(widget.store.player).whereType<Player>().toList();
-
-  @override
-  Widget build(BuildContext context) {
-    final g = widget.game;
-    final cs = Theme.of(context).colorScheme;
-    final players = _side(e.team);
-    Widget label(String s) => Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 6),
-      child: Text(
-        s,
-        style: TextStyle(fontWeight: FontWeight.w800, color: cs.onSurfaceVariant),
-      ),
-    );
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${widget.isNew ? 'Add a basket' : 'Basket'} at ${formatVideoTime(e.videoSec.floor())}',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                  ),
-                  if (widget.pausedAt != null && widget.pausedAt!.floor() != e.videoSec.floor())
-                    TextButton(
-                      onPressed: () => setState(() => e.videoSec = widget.pausedAt!),
-                      child: Text('Use ${formatVideoTime(widget.pausedAt!.floor())}'),
-                    ),
-                ],
-              ),
-              label('Team'),
-              SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<int>(
-                  segments: [
-                    for (var t = 0; t < 2; t++)
-                      ButtonSegment(
-                        value: t,
-                        icon: TeamSwatch(color: g.teams[t].color, size: 14),
-                        label: Text(g.teams[t].name, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  selected: {e.team},
-                  showSelectedIcon: false,
-                  onSelectionChanged: (s) => setState(() {
-                    e.team = s.first;
-                    e.playerId = null;
-                    e.assistId = null;
-                  }),
-                ),
-              ),
-              label('Points'),
-              SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<EventType>(
-                  segments: [
-                    ButtonSegment(value: EventType.insideMade, label: Text('${g.rules.scoring.insidePoints} pts')),
-                    ButtonSegment(value: EventType.outsideMade, label: Text('${g.rules.scoring.outsidePoints} pts')),
-                    const ButtonSegment(value: EventType.ftMade, label: Text('FT')),
-                  ],
-                  selected: {e.type},
-                  showSelectedIcon: false,
-                  onSelectionChanged: (s) => setState(() => e.type = s.first),
-                ),
-              ),
-              label('Who scored'),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final p in players)
-                    ChoiceChip(
-                      avatar: PlayerAvatar(player: p, size: 22),
-                      label: Text(p.displayName),
-                      selected: e.playerId == p.id,
-                      onSelected: (_) => setState(() {
-                        e.playerId = p.id;
-                        if (e.assistId == p.id) e.assistId = null;
-                      }),
-                    ),
-                  ChoiceChip(
-                    label: const Text('Not sure'),
-                    selected: e.playerId == null,
-                    onSelected: (_) => setState(() => e.playerId = null),
-                  ),
-                ],
-              ),
-              label('Assist'),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final p in players.where((p) => p.id != e.playerId))
-                    ChoiceChip(
-                      avatar: PlayerAvatar(player: p, size: 22),
-                      label: Text(p.displayName),
-                      selected: e.assistId == p.id,
-                      onSelected: (_) => setState(() => e.assistId = p.id),
-                    ),
-                  ChoiceChip(
-                    label: const Text('No assist'),
-                    selected: e.assistId == null,
-                    onSelected: (_) => setState(() => e.assistId = null),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              OverflowBar(
-                alignment: MainAxisAlignment.spaceBetween,
-                overflowAlignment: OverflowBarAlignment.end,
-                spacing: 8,
-                children: [
-                  if (!widget.isNew)
-                    TextButton(
-                      onPressed: () => Navigator.pop(
-                        context,
-                        _Edit(e.team, e.type, e.playerId, e.assistId, e.videoSec, notABasket: true),
-                      ),
-                      child: const Text('Not a basket'),
-                    ),
-                  FilledButton.icon(
-                    icon: const Icon(Icons.check_rounded),
-                    label: Text(widget.isNew ? 'Add it' : 'Save and count it'),
-                    onPressed: () => Navigator.pop(context, e),
-                  ),
-                ],
-              ),
             ],
           ),
         ),

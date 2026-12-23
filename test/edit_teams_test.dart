@@ -30,6 +30,9 @@ class _Jobs implements AiJobBackend {
   Stream<AiJob?> watch(String gameId) => Stream.value(job);
   @override
   Future<void> request(String gameId, {required String videoId}) async => requests.add((gameId, videoId));
+  final cancelled = <String>[];
+  @override
+  Future<void> cancel(String gameId) async => cancelled.add(gameId);
 }
 
 class _Quiet extends SoundService {

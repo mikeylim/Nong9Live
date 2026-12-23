@@ -415,6 +415,42 @@ class AppStore extends ChangeNotifier {
     return game;
   }
 
+  /// A game that was played already, to be filled in from its [video] or by
+  /// hand. A draft: it isn't in the stats until that's done.
+  Game createPlayedGame({
+    required String gameDayId,
+    required List<TeamSide> teams,
+    required GameRules rules,
+    required int number,
+    VideoLink? video,
+  }) {
+    final start = _playedStart(gameDayId, number);
+    final game = Game(
+      id: newId(),
+      gameDayId: gameDayId,
+      number: number,
+      teams: teams,
+      rules: rules,
+      status: GameStatus.draft,
+      startedAt: start,
+      // The video starts with the game, so its times are the game's times.
+      videos: [if (video != null) video..anchorMs = start.millisecondsSinceEpoch],
+    );
+    saveGame(game);
+    return game;
+  }
+
+  /// When a played game tipped off isn't known. This keeps it on its night and
+  /// in order: soon after the game before it, or when the run began.
+  DateTime _playedStart(String dayId, int number) {
+    final night = gameDay(dayId)!.date;
+    final before = gameBefore(dayId, number);
+    final end = before?.endedAt ?? before?.startedAt;
+    final midnight = dateOnly(night);
+    final sameNight = end != null && !end.isBefore(midnight) && end.difference(midnight).inHours < 29;
+    return sameNight ? end.add(const Duration(minutes: 2)) : night;
+  }
+
   /// Gives [g] a new number, e.g. to match the game's video. If another game
   /// on the same run already has that number, the two swap.
   /// Returns the game it swapped with, if any.

@@ -17,6 +17,7 @@ import '../../widgets/common.dart';
 import '../../widgets/game_widgets.dart';
 import '../../cloud/ai_jobs.dart';
 import '../video/video_widgets.dart';
+import 'baskets_screen.dart';
 import 'game_summary_screen.dart';
 import 'live_game_screen.dart';
 
@@ -340,27 +341,32 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
     });
   }
 
-  /// A game nobody scored live: make it from its video, and let the AI draft
-  /// the stats (on the game's page).
-  Future<void> _fromVideo() async {
+  /// A game nobody scored live: type its baskets in, or have the AI draft
+  /// them from the video (on the game's page).
+  Future<void> _playedAlready() async {
     if (_teams.any((t) => t.playerIds.isEmpty)) {
-      toast(context, 'Pick who played on each team first, so the AI knows who to look for.');
+      toast(context, 'Pick who played on each team first.');
       return;
     }
-    final link = await promptVideoLink(context, titleHint: 'Title (optional)');
-    if (link == null || !mounted) return;
-    final store = _store;
-    final game = store.createGame(
+    var typeIn = true;
+    if (aiJobsOf(context) != null) {
+      final picked = await showModalBottomSheet<bool>(context: context, builder: (_) => const _PlayedAlreadySheet());
+      if (picked == null || !mounted) return;
+      typeIn = picked;
+    }
+    final video = typeIn ? null : await promptVideoLink(context, titleHint: 'Title (optional)');
+    if (!mounted || (!typeIn && video == null)) return;
+    final game = _store.createPlayedGame(
       gameDayId: widget.dayId,
       teams: _teams.map((t) => t.copy()).toList(),
       rules: _rules.copy(),
       number: _gameNumber,
+      video: video,
     );
-    game
-      ..status = GameStatus.draft
-      ..videos.add(link);
-    store.saveGame(game);
-    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => GameSummaryScreen(gameId: game.id)));
+    // The game's page either way, so that's where "back" goes from typing in.
+    final nav = Navigator.of(context);
+    nav.pushReplacement(MaterialPageRoute(builder: (_) => GameSummaryScreen(gameId: game.id)));
+    if (typeIn) nav.push(MaterialPageRoute(builder: (_) => BasketsScreen(gameId: game.id)));
   }
 
   void _start() {
@@ -540,12 +546,11 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
                 ),
                 onPressed: _start,
               ),
-              if (aiJobsOf(context) != null)
-                TextButton.icon(
-                  icon: const Icon(Icons.smart_display_rounded),
-                  label: const Text('Played already? Add it from its video'),
-                  onPressed: _fromVideo,
-                ),
+              TextButton.icon(
+                icon: const Icon(Icons.history_rounded),
+                label: const Text('Played already? Add its stats'),
+                onPressed: _playedAlready,
+              ),
             ],
           ),
         ),
@@ -714,6 +719,41 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
             ),
             dot(0),
             dot(1),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Two ways to add a game that's over: true to type it in, false for the AI.
+class _PlayedAlreadySheet extends StatelessWidget {
+  const _PlayedAlreadySheet();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget option(String emoji, String title, String subtitle, bool typeIn) => Card(
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        leading: Text(emoji, style: const TextStyle(fontSize: 28)),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => Navigator.pop(context, typeIn),
+      ),
+    );
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text("Add this game's stats", style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 12),
+            option('✍️', 'Type in the baskets', 'The time, who scored and the assist, or paste a whole list', true),
+            const SizedBox(height: 4),
+            option('🤖', 'Make stats with AI', 'It watches the YouTube video; you check what it found', false),
           ],
         ),
       ),

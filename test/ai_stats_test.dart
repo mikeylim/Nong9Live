@@ -38,6 +38,9 @@ class FakeAiJobs implements AiJobBackend {
 
   @override
   Future<void> request(String gameId, {required String videoId}) async => requests.add((gameId, videoId));
+  final cancelled = <String>[];
+  @override
+  Future<void> cancel(String gameId) async => cancelled.add(gameId);
 }
 
 class _Quiet extends SoundService {
@@ -220,8 +223,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Random'));
     await tester.pump();
-    await tester.ensureVisible(find.text('Played already? Add it from its video'));
-    await tester.tap(find.text('Played already? Add it from its video'));
+    await tester.tap(find.text('Played already? Add its stats'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Make stats with AI'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'https://youtu.be/...'), 'https://youtu.be/GMlXdpZMYOk');
     await tester.pump();
