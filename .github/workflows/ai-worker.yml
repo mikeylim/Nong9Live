@@ -19,7 +19,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 180 # about 20 minutes a game, and several can be waiting
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
