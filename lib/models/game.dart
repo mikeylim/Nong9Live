@@ -105,7 +105,7 @@ void swapShirts(TeamSide a, TeamSide b) {
   setShirt(b, first);
 }
 
-/// A side's name without a leading "Team ": "Team Youngbin" -> "Youngbin".
+/// A side's name without a leading "Team ": "Team Danny" -> "Danny".
 String sideShortName(TeamSide side) {
   final short = side.name.replaceFirst(RegExp(r'^team\s+', caseSensitive: false), '').trim();
   return short.isEmpty ? side.name : short;

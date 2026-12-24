@@ -3,11 +3,11 @@
 Put that day's photos in a folder (never committed), named by player:
 
     tool/ai/photos/2026-12-15/
-        Dohyun.jpg            front, full body, shoes visible
-        Dohyun_back.jpg       back (the camera often sees backs)
-        Kyoung hwan.jpg       spaces and capitals don't matter; close spellings are matched
+        Jay.jpg               front, full body, shoes visible
+        Jay_back.jpg          back (the camera often sees backs)
+        Kenny Womack.jpg      spaces and capitals don't matter; close spellings are matched
         group_black.jpg       optional group photo per team...
-        groups.txt            ...with one line each:  group_black.jpg: Dohyun, Jaeho, Taehan, Yongkyu, Youngbin
+        groups.txt            ...with one line each:  group_black.jpg: Jay, Sam, Danny, Chris, Leo
                               (names left to right)
 
 Then, with the line-ups straight from the app (see fetch_games.cjs):
@@ -17,7 +17,7 @@ Then, with the line-ups straight from the app (see fetch_games.cjs):
 
 or typed by hand:
 
-        --team "black=Dohyun,Jaeho,Taehan,Yongkyu,Youngbin" --team "white=Paul,Kyoung hwan,Bonjin,Dongjoon,Youngsang"
+        --team "black=Jay,Sam,Danny,Chris,Leo" --team "white=Omar,Kenny Womack,Ben,Tyler,Marcus"
 
 Photos are shrunk, turned upright and stripped of hidden data (GPS location,
 phone model) before anything is sent. Names never leave this computer: Gemini

@@ -19,8 +19,8 @@ class ListedBasket {
 
 /// A list of baskets as people write them down, one per line:
 ///
-///     0:35 Taehan 2 (Dohyun)     time, scorer, points, (assist)
-///     4:34 Youngbin 3
+///     0:35 Jay 2 (Sam)     time, scorer, points, (assist)
+///     4:34 Danny 3
 ///
 /// Lines that don't start with a time (a title, the line-ups...) are skipped,
 /// except for a YouTube link and a "Game 3" that isn't this game.

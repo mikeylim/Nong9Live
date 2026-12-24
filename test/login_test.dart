@@ -97,7 +97,7 @@ void main() {
       expect(find.widgetWithText(TextField, 'Username or email'), findsOneWidget);
       await tester.tap(find.text('Create an account'));
       await tester.pump();
-      expect(find.textContaining('A username like mike23 is fine'), findsOneWidget);
+      expect(find.textContaining('A username like jay23 is fine'), findsOneWidget);
     });
   });
 }

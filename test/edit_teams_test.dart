@@ -54,7 +54,7 @@ void main() {
   late _Jobs jobs;
   late GameDay day;
   late Map<String, Player> p;
-  late Team hwan, youngbin, daehyun;
+  late Team kenny, yamamoto, desmond;
 
   /// Three set teams of two on a night that's over.
   Future<void> setUpNight() async {
@@ -76,9 +76,9 @@ void main() {
       return t;
     }
 
-    hwan = team('Team Hwan', ['K1', 'K2']);
-    youngbin = team('Team Youngbin', ['Y1', 'Y2']);
-    daehyun = team('Team Daehyun', ['D1', 'D2']);
+    kenny = team('Team Kenny', ['K1', 'K2']);
+    yamamoto = team('Team Yamamoto', ['Y1', 'Y2']);
+    desmond = team('Team Desmond', ['D1', 'D2']);
     day = store.createGameDay(
       date: DateTime(2026, 12, 15, 20),
       attendeeIds: [
@@ -131,38 +131,38 @@ void main() {
 
   test('adding Game 3 later goes by Game 2, not by the last game of the night', () async {
     await setUpNight();
-    game(1, hwan, youngbin, hwan);
-    game(2, hwan, daehyun, daehyun); // Daehyun won in white
-    game(7, daehyun, youngbin, youngbin); // scored live, and created first or last: it doesn't matter
+    game(1, kenny, yamamoto, kenny);
+    game(2, kenny, desmond, desmond); // Desmond won in white
+    game(7, desmond, yamamoto, yamamoto); // scored live, and created first or last: it doesn't matter
 
     final later = DateTime(2026, 12, 19);
     expect(store.nextGameNumber(day.id, now: later), 3, reason: 'the first missing number');
     expect(store.nextGameNumber(day.id, now: DateTime(2026, 12, 15, 23)), 8, reason: 'on the night: after the last');
     expect(store.nextGameNumber(day.id, now: DateTime(2026, 12, 16, 1)), 8, reason: 'still the same night');
-    expect(sides(stats.nextSides(day.id, number: 3)), 'Team Daehyun in white, Team Youngbin in black');
+    expect(sides(stats.nextSides(day.id, number: 3)), 'Team Desmond in white, Team Yamamoto in black');
 
     expect(sides(stats.nextSides(day.id, number: 5)), 'none', reason: 'Game 4 is not in the app');
-    game(3, youngbin, daehyun, null);
+    game(3, yamamoto, desmond, null);
     expect(sides(stats.nextSides(day.id, number: 4)), 'none', reason: 'Game 3 has no result yet');
   });
 
   test('a pickup side named after its shirt is renamed with it; a set team is not', () {
     final a = TeamSide(name: 'Black', colorValue: shirtBlack);
-    final b = TeamSide(name: 'Team Youngbin', colorValue: shirtWhite, teamId: 'y');
+    final b = TeamSide(name: 'Team Yamamoto', colorValue: shirtWhite, teamId: 'y');
     swapShirts(a, b);
-    expect([a.name, a.colorValue, b.name, b.colorValue], ['White', shirtWhite, 'Team Youngbin', shirtBlack]);
+    expect([a.name, a.colorValue, b.name, b.colorValue], ['White', shirtWhite, 'Team Yamamoto', shirtBlack]);
   });
 
   testWidgets('game setup says where its suggestion comes from, and follows the number', (tester) async {
     phone(tester);
     await tester.runAsync(() async {
       await setUpNight();
-      game(1, hwan, youngbin, hwan);
-      game(2, hwan, daehyun, daehyun);
+      game(1, kenny, yamamoto, kenny);
+      game(2, kenny, desmond, desmond);
     });
     await tester.pumpWidget(host(TeamBuilderScreen(dayId: day.id, number: 3)));
     await tester.pumpAndSettle();
-    expect(find.text('Suggested from Game 2, which Team Daehyun won in white.'), findsOneWidget);
+    expect(find.text('Suggested from Game 2, which Team Desmond won in white.'), findsOneWidget);
 
     await tester.tap(find.text('Game 3 · Teams'));
     await tester.pumpAndSettle();
@@ -179,13 +179,13 @@ void main() {
     late Game g;
     await tester.runAsync(() async {
       await setUpNight();
-      g = game(3, daehyun, youngbin, null);
+      g = game(3, desmond, yamamoto, null);
     });
     jobs.job = AiJob(gameId: g.id, state: AiJobState.queued, step: 'roster'); // asked, not started
     await tester.pumpWidget(host(GameSummaryScreen(gameId: g.id)));
     await tester.pump();
     await tester.pump();
-    expect(find.textContaining('Team Daehyun in black (2) vs Team Youngbin in white (2)'), findsOneWidget);
+    expect(find.textContaining('Team Desmond in black (2) vs Team Yamamoto in white (2)'), findsOneWidget);
     await tester.tap(find.byType(PopupMenuButton<String>));
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 200)); // the progress bar never settles
@@ -197,16 +197,16 @@ void main() {
     await tester.tap(find.text('Swap shirts'));
     await tester.pump();
     expect(g.teams.map((t) => shirtName(t.colorValue)), ['White', 'Black']);
-    expect(g.teams.map((t) => t.name), ['Team Daehyun', 'Team Youngbin']);
+    expect(g.teams.map((t) => t.name), ['Team Desmond', 'Team Yamamoto']);
 
-    // K1 subs for Youngbin (the third button of his row).
+    // K1 subs for Yamamoto (the third button of his row).
     final row = find.ancestor(of: find.text('K1'), matching: find.byType(Column)).first;
     await tester.ensureVisible(row);
     await tester.pump();
-    await tester.tap(find.descendant(of: row, matching: find.text('Youngbin')));
+    await tester.tap(find.descendant(of: row, matching: find.text('Yamamoto')));
     await tester.pump();
     expect(g.teams[1].playerIds, contains(p['K1']!.id));
-    expect(store.teamOf(p['K1']!.id)?.id, hwan.id, reason: 'still on his own team');
+    expect(store.teamOf(p['K1']!.id)?.id, kenny.id, reason: 'still on his own team');
     expect(jobs.requests, isEmpty, reason: 'the waiting job simply uses the new teams');
   });
 
@@ -215,7 +215,7 @@ void main() {
     late Game g;
     await tester.runAsync(() async {
       await setUpNight();
-      g = game(3, daehyun, youngbin, null);
+      g = game(3, desmond, yamamoto, null);
     });
     jobs.job = AiJob(gameId: g.id, state: AiJobState.waiting, step: 'recheck');
     await tester.pumpWidget(host(GameSummaryScreen(gameId: g.id)));
@@ -236,7 +236,7 @@ void main() {
       late Game g;
       await tester.runAsync(() async {
         await setUpNight();
-        g = game(3, daehyun, youngbin, null);
+        g = game(3, desmond, yamamoto, null);
         final guess = DraftGuess(team: 0, type: EventType.insideMade, playerId: p['D1']!.id);
         g.aiDraft = AiDraft(
           videoId: 'v',

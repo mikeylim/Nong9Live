@@ -243,7 +243,7 @@ Or skip sign-in and use the app on one phone only.
 Three ways in:
 
 - **Google, or username/email + password:** for admins and anyone who wants
-  their own login. A username (like `mike23`) needs no email, but can't get a
+  their own login. A username (like `jay23`) needs no email, but can't get a
   reset link.
 - **Shared login:** an admin makes one under Settings → Members & roles →
   *Add a shared login* (e.g. username `scorer`, role Scorekeeper) and sends it

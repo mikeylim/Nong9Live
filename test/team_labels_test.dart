@@ -44,11 +44,11 @@ void main() {
     store.settings.announcer = false;
     store.settings.sfx = false;
     final ids = [
-      for (final n in ['Youngbin', 'Chulbin', 'Bonjin', 'Kyoung hwan']) addPlayer(store, n).id,
+      for (final n in ['Yamamoto', 'Charlie', 'Bernard', 'Kenny Womack']) addPlayer(store, n).id,
     ];
     dayId = store.createGameDay(date: DateTime(2026, 12, 15), attendeeIds: ids).id;
-    store.saveTeam(Team(id: 'a', name: 'Team Youngbin', colorValue: 0xFF43A047, playerIds: ids.sublist(0, 2)));
-    store.saveTeam(Team(id: 'b', name: 'Team Kyoung hwan', colorValue: 0xFFE53935, playerIds: ids.sublist(2)));
+    store.saveTeam(Team(id: 'a', name: 'Team Yamamoto', colorValue: 0xFF43A047, playerIds: ids.sublist(0, 2)));
+    store.saveTeam(Team(id: 'b', name: 'Team Kenny Womack', colorValue: 0xFFE53935, playerIds: ids.sublist(2)));
   }
 
   Widget host(Widget child) => MultiProvider(
@@ -68,10 +68,10 @@ void main() {
   }
 
   test('side letters and short names never come out as "T" for "Team ..."', () {
-    expect(sideLetter(TeamSide(name: 'Team Youngbin', colorValue: shirtWhite)), 'W');
-    expect(sideLetter(TeamSide(name: 'Team Kyoung hwan', colorValue: shirtBlack)), 'B');
-    expect(sideLetter(TeamSide(name: 'Team Youngbin', colorValue: 0xFF123456)), 'Y');
-    expect(sideShortName(TeamSide(name: 'Team Kyoung hwan', colorValue: 0)), 'Kyoung hwan');
+    expect(sideLetter(TeamSide(name: 'Team Yamamoto', colorValue: shirtWhite)), 'W');
+    expect(sideLetter(TeamSide(name: 'Team Kenny Womack', colorValue: shirtBlack)), 'B');
+    expect(sideLetter(TeamSide(name: 'Team Yamamoto', colorValue: 0xFF123456)), 'Y');
+    expect(sideShortName(TeamSide(name: 'Team Kenny Womack', colorValue: 0)), 'Kenny Womack');
     expect(sideShortName(TeamSide(name: 'Black', colorValue: 0)), 'Black');
   });
 
@@ -84,7 +84,7 @@ void main() {
     expect(find.text('W'), findsNWidgets(4));
     expect(find.text('B'), findsNWidgets(4));
     expect(find.text('T'), findsNothing);
-    expect(find.bySemanticsLabel('Youngbin: Team Youngbin'), findsOneWidget);
+    expect(find.bySemanticsLabel('Yamamoto: Team Yamamoto'), findsOneWidget);
   });
 
   testWidgets('players per team defaults to 5, even with teams of 6; fewer when fewer came', (tester) async {
@@ -136,13 +136,13 @@ void main() {
     await frames(tester);
 
     Finder inSheet(Finder f) => find.descendant(of: find.byType(BottomSheet), matching: f);
-    expect(inSheet(find.text('Team Youngbin · 2')), findsOneWidget, reason: 'grouped by team');
-    for (final name in ['Chulbin', 'Bonjin']) {
+    expect(inSheet(find.text('Team Yamamoto · 2')), findsOneWidget, reason: 'grouped by team');
+    for (final name in ['Charlie', 'Bernard']) {
       await tester.scrollUntilVisible(inSheet(find.text(name)), 80, scrollable: inSheet(find.byType(Scrollable)).first);
       final size = tester.getSize(inSheet(find.text(name)));
       expect(size.width, greaterThan(size.height), reason: '$name is written across, not one letter per line');
     }
-    expect(find.text('Kyoung hwan'), findsWidgets); // the short team name on the buttons
+    expect(find.text('Kenny Womack'), findsWidgets); // the short team name on the buttons
     expect(tester.takeException(), isNull);
 
     semantics.dispose();

@@ -325,7 +325,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             decoration: InputDecoration(
               hintText: 'Username or email',
               helperText: _creating
-                  ? 'A username like mike23 is fine. Use an email if you want password resets.'
+                  ? 'A username like jay23 is fine. Use an email if you want password resets.'
                   : null,
               helperMaxLines: 2,
               helperStyle: const TextStyle(color: Colors.white54),

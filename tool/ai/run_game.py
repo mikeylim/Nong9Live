@@ -1,7 +1,7 @@
 """Tests one game on this Mac with the app's own AI steps (functions/jobs.py), from a photo of each player.
 
   tool/ai/.venv/bin/python tool/ai/run_game.py <youtube link> --name dec15_g1 --photos <folder> \
-      --black "Hosuk,Bonjin,..." --white "Youngbin,Yongkyu,..." [--to 11] [--dry-run]
+      --black "Jay,Sam,..." --white "Omar,Ben,..." [--to 11] [--dry-run]
 
 <folder> holds one or more pictures per player named <Player>_front.jpg, <Player>_back.png, or <Player>.png.
 Every step is saved to tool/ai/out/<name>_job.json, so running the same command again continues where it

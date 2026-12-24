@@ -11,7 +11,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/teams_sheet.dart';
 
-/// Reads a whole list of baskets at once ("0:35 Taehan 2 (Dohyun)" per line)
+/// Reads a whole list of baskets at once ("0:35 Jay 2 (Sam)" per line)
 /// and shows what it understood before anything is added. Null if closed.
 Future<BasketList?> showPasteBaskets(BuildContext context, String gameId) async {
   var start = '';

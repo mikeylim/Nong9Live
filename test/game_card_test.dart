@@ -29,9 +29,9 @@ void main() {
       return t;
     }
 
-    final hwan = team('Team Kyoung hwan', 'K');
-    final youngbin = team('Team Y', 'Y'); // short names left a gap before the score
-    final daehyun = team('Team Daehyun', 'D');
+    final kenny = team('Team Kenny Womack', 'K');
+    final yamamoto = team('Team Y', 'Y'); // short names left a gap before the score
+    final desmond = team('Team Desmond', 'D');
     final day = store.createGameDay(date: DateTime(2026, 12, 15, 20), attendeeIds: const []);
 
     /// A finished game with these made shots (2s and 3s) for each side.
@@ -55,8 +55,8 @@ void main() {
 
     final stats = StatsEngine(store);
     final games = [
-      game(1, youngbin, hwan, [2, 2], [2, 2, 2, 2, 3]), // 4 - 11
-      game(2, daehyun, hwan, [2, 2, 2, 2], [3, 3, 3, 3]), // 8 - 12
+      game(1, yamamoto, kenny, [2, 2], [2, 2, 2, 2, 3]), // 4 - 11
+      game(2, desmond, kenny, [2, 2, 2, 2], [3, 3, 3, 3]), // 8 - 12
     ];
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
