@@ -17,7 +17,7 @@ class StatsScreen extends StatefulWidget {
 }
 
 class _StatsScreenState extends State<StatsScreen> {
-  StatCategory _cat = StatCategory.points;
+  StatCategory _cat = StatCategory.values.first;
   StatsRange _range = StatsRange.allTime;
 
   void _open(String id) => Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerDetailScreen(playerId: id)));
@@ -38,7 +38,7 @@ class _StatsScreenState extends State<StatsScreen> {
       );
     }
     final cats = StatCategory.shown(extras: store.settings.trackExtras);
-    if (!cats.contains(_cat)) _cat = StatCategory.points;
+    if (!cats.contains(_cat)) _cat = cats.first;
     final rows = stats.leaders(_cat, range: _range);
     final records = stats.records(range: _range);
     final minGames = store.settings.minGamesForLeaders;

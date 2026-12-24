@@ -211,17 +211,17 @@ enum StatsRange {
 /// shots and assists, so there's no 3P% (nobody logs missed threes; it would read 100%) or fouls. Rebounds, steals
 /// and blocks are there only when the crew tracks them: use [shown], not [values].
 enum StatCategory {
-  points('Points per game', 'PPG', '🏀'),
-  assists('Assists per game', 'APG', '🎯'),
-  winPct('Win %', 'WIN%', '🏆'),
-  wins('Wins', 'W', '👑'),
   totalPoints('Total points', 'PTS', '💯'),
   totalAssists('Total assists', 'AST', '🤝'),
   threes('Threes made', '3PM', '🔥'),
+  wins('Wins', 'W', '👑'),
+  points('Points per game', 'PPG', '🏀'),
+  assists('Assists per game', 'APG', '🎯'),
+  winPct('Win %', 'WIN%', '🏆'),
+  games('Games played', 'GP', '📅'),
   rebounds('Rebounds per game', 'RPG', '🧲'),
   steals('Steals per game', 'SPG', '🥷'),
-  blocks('Blocks per game', 'BPG', '🚫'),
-  games('Games played', 'GP', '📅');
+  blocks('Blocks per game', 'BPG', '🚫');
 
   const StatCategory(this.label, this.short, this.emoji);
   final String label;

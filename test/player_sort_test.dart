@@ -155,8 +155,8 @@ void main() {
     expect([for (final x in r) (x.team.name, x.gp, x.wins, x.losses)], [('Dark', 3, 3, 0), ('Light', 3, 0, 3)]);
   });
 
-  testWidgets('leaderboards: PPG, APG, WIN%, W first, and nothing the crew does not record', (tester) async {
-    expect(StatCategory.shown(extras: false).map((c) => c.short), ['PPG', 'APG', 'WIN%', 'W', 'PTS', 'AST', '3PM', 'GP']);
+  testWidgets('leaderboards: totals first, then averages, and nothing the crew does not record', (tester) async {
+    expect(StatCategory.shown(extras: false).map((c) => c.short), ['PTS', 'AST', '3PM', 'W', 'PPG', 'APG', 'WIN%', 'GP']);
     await open(tester, const StatsScreen());
     expect(find.text('Last 2 weeks'), findsOneWidget);
     expect(find.text('This year'), findsNothing);
@@ -178,10 +178,10 @@ void main() {
     expect(top(StatCategory.totalAssists).take(2), [('Cy', '6', '2.0 APG · 3 GP'), ('Ann', '3', '0.8 APG · 4 GP')]);
 
     await open(tester, const StatsScreen());
-    expect(find.text('Points per game'), findsOneWidget);
-    await sortBy(tester, '💯 PTS');
-    expect(find.text('Total points'), findsOneWidget);
+    expect(find.text('Total points'), findsOneWidget, reason: 'opens on the first board');
     expect(find.text('10.0 PPG · 1 GP'), findsOneWidget);
+    await sortBy(tester, '🏀 PPG');
+    expect(find.text('Points per game'), findsOneWidget);
     await sortBy(tester, '🤝 AST');
     expect(find.text('Total assists'), findsOneWidget);
   });
