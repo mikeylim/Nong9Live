@@ -8,7 +8,8 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import jobs  # noqa: E402
-from pipeline import JobError, apply_recheck, called_score, score_gaps, shirt_name, team_key, youtube_id  # noqa: E402
+from pipeline import (JobError, apply_recheck, called_score, parse_json, score_gaps, shirt_name, team_key,  # noqa: E402
+                      youtube_id)
 
 BLACK, WHITE = 0xFF2B2B2B, 0xFFF1F1F1
 
@@ -177,3 +178,16 @@ def test_off_camera_baskets_get_no_close_up():
     assert sum(1 for p in model.asked[2] if 'file_data' in p) == 4
     off = next(p for p in draft['plays'] if p['videoSec'] == 190.0)  # still in the draft, for a person to name
     assert off['offCamera'] is True and off['type'] == 'insideMade' and off['code'] is None
+
+
+def test_answers_with_something_after_the_json():
+    one = {'players': [{'id': 'BLACK-1'}], 'camera': 'fixed'}
+    text = json.dumps(one)
+    for extra in ('', '\n}', '\n]', '\n```', '\nThat is everyone.', '\n{"players": [', '\n' + text):
+        assert parse_json(text + extra) == one
+    assert parse_json(f'```json\n{text}\n```') == one
+    more = json.dumps({'players': [{'id': 'BLACK-1', 'head': 'cap'}, {'id': 'WHITE-1'}], 'game_start': '00:05'})
+    assert parse_json(f'{text}\n{more}') == {
+        'players': [{'id': 'BLACK-1'}, {'id': 'WHITE-1'}], 'camera': 'fixed', 'game_start': '00:05'}
+    with pytest.raises(json.JSONDecodeError):
+        parse_json('{"players": [')  # cut off: nothing to use

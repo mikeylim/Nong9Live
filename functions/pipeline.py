@@ -61,11 +61,22 @@ def youtube_id(url: str) -> str:
 
 
 def parse_json(text: str) -> dict:
-    """Gemini's JSON, with or without a ```json fence."""
-    t = text.strip()
-    if t.startswith('```'):
-        t = re.sub(r'^```(?:json)?\s*|\s*```$', '', t)
-    return json.loads(t)
+    """Gemini's JSON, with or without a ```json fence. Sometimes something follows the answer: a stray bracket
+    (ignored), or a second object with the rest of the fields or players (added; what came first is kept)."""
+    t = re.sub(r'^```(?:json)?\s*', '', text.strip())
+    decoder = json.JSONDecoder()
+    answer, end = decoder.raw_decode(t)
+    while isinstance(answer, dict) and (gap := re.compile(r'[\s,]*(?=\{)').match(t, end)):
+        try:
+            more, end = decoder.raw_decode(t, gap.end())
+        except json.JSONDecodeError:
+            break
+        players = answer.get('players')
+        if isinstance(players, list) and isinstance(more.get('players'), list):
+            have = {p.get('id') for p in players}
+            players += [p for p in more['players'] if p.get('id') not in have]
+        answer = {**more, **answer}
+    return answer
 
 
 def points_for(rules: dict) -> tuple[int, int]:
