@@ -211,6 +211,11 @@ class _VideoScreenState extends State<VideoScreen> {
               );
             },
           ),
+          if (video.isSynced && store.canEdit)
+            PopupMenuButton<String>(
+              onSelected: (_) => _sync(),
+              itemBuilder: (_) => const [PopupMenuItem(value: 'sync', child: Text('Re-sync video'))],
+            ),
         ],
       ),
       body: Column(
@@ -245,8 +250,7 @@ class _VideoScreenState extends State<VideoScreen> {
                   ),
                   const SizedBox(height: 8),
                 ],
-                _syncCard(video, cs),
-                const SizedBox(height: 8),
+                if (!video.isSynced) ...[_syncCard(cs), const SizedBox(height: 8)],
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -299,6 +303,14 @@ class _VideoScreenState extends State<VideoScreen> {
                 const SizedBox(height: 8),
                 for (final g in games)
                   if (_gameFilter == null || _gameFilter == g.id) ..._moments(g, video, cs),
+                if (video.isSynced && store.canEdit)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                    child: Text(
+                      'Is a play off? Pause where it really happens, then press and hold the play.',
+                      style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -307,27 +319,14 @@ class _VideoScreenState extends State<VideoScreen> {
     );
   }
 
-  Widget _syncCard(VideoLink video, ColorScheme cs) {
-    if (!video.isSynced && !_store.canEdit) {
+  /// Only for a video that isn't synced yet; after that, Re-sync is in the menu.
+  Widget _syncCard(ColorScheme cs) {
+    if (!_store.canEdit) {
       return Card(
         child: ListTile(
           leading: const Icon(Icons.link_off_rounded),
           title: const Text('Not synced yet', style: TextStyle(fontWeight: FontWeight.w700)),
           subtitle: const Text('Once a scorekeeper syncs this video, every play below jumps to its moment.'),
-        ),
-      );
-    }
-    if (video.isSynced) {
-      final zero = DateTime.fromMillisecondsSinceEpoch(video.anchorMs!);
-      return Card(
-        child: ListTile(
-          leading: const Icon(Icons.link_rounded, color: AppColors.win),
-          title: const Text('Synced with the scoresheet', style: TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(
-            'Video starts at ${formatTime(zero)}. Tap a play to jump there.'
-            '${_store.canEdit ? ' Press and hold one that\'s off to fix it.' : ''}',
-          ),
-          trailing: _store.canEdit ? TextButton(onPressed: _sync, child: const Text('Re-sync')) : null,
         ),
       );
     }
@@ -366,16 +365,19 @@ class _VideoScreenState extends State<VideoScreen> {
             const SizedBox(width: 4),
             TeamSwatch(color: g.teams[1].color, size: 12),
             const SizedBox(width: 8),
-            Text(
-              g.title.toUpperCase(),
-              style: TextStyle(
-                fontFamily: displayFont,
-                fontWeight: FontWeight.w800,
-                fontSize: 16,
-                color: cs.onSurfaceVariant,
+            Expanded(
+              child: Text(
+                g.title.toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: displayFont,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                  color: cs.onSurfaceVariant,
+                ),
               ),
             ),
-            const Spacer(),
             if (g.startedAt != null && video.secondsAt(g.startedAt!) != null)
               TextButton.icon(
                 onPressed: () => _seek(video.secondsAt(g.startedAt!)!),

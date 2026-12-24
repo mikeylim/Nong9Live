@@ -1,0 +1,140 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nong9live/data/app_store.dart';
+import 'package:nong9live/logic/stats.dart';
+import 'package:nong9live/models/game.dart';
+import 'package:nong9live/models/game_day.dart';
+import 'package:nong9live/models/game_event.dart';
+import 'package:nong9live/screens/video/video_screen.dart';
+import 'package:nong9live/theme/app_theme.dart';
+import 'package:provider/provider.dart';
+// ignore: depend_on_referenced_packages
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+// ignore: depend_on_referenced_packages
+import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
+
+import 'helpers.dart';
+
+/// A web view that shows nothing: the YouTube player needs one to exist, not to work.
+class _NoWebView extends WebViewPlatform {
+  @override
+  PlatformWebViewController createPlatformWebViewController(PlatformWebViewControllerCreationParams params) =>
+      _Controller(params);
+  @override
+  PlatformNavigationDelegate createPlatformNavigationDelegate(PlatformNavigationDelegateCreationParams params) =>
+      _Navigation(params);
+  @override
+  PlatformWebViewWidget createPlatformWebViewWidget(PlatformWebViewWidgetCreationParams params) => _View(params);
+}
+
+class _Controller extends Fake with MockPlatformInterfaceMixin implements PlatformWebViewController {
+  _Controller(this.params);
+  @override
+  final PlatformWebViewControllerCreationParams params;
+
+  /// The player's page never finishes loading, so nothing waits for a video.
+  @override
+  Future<void> loadHtmlString(String html, {String? baseUrl}) => Completer<void>().future;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
+}
+
+class _Navigation extends Fake with MockPlatformInterfaceMixin implements PlatformNavigationDelegate {
+  _Navigation(this.params);
+  @override
+  final PlatformNavigationDelegateCreationParams params;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
+}
+
+class _View extends PlatformWebViewWidget {
+  _View(super.params) : super.implementation();
+  @override
+  Widget build(BuildContext context) => const ColoredBox(color: Colors.black);
+}
+
+void main() {
+  late AppStore store;
+  late GameDay day;
+  late Game game;
+
+  Future<void> open(WidgetTester tester, {required bool synced, bool canEdit = true}) async {
+    WebViewPlatform.instance = _NoWebView();
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() async {
+      store = await freshStore();
+      final jay = addPlayer(store, 'Jay'), danny = addPlayer(store, 'Danny');
+      day = store.createGameDay(date: DateTime(2026, 12, 15), attendeeIds: [jay.id, danny.id]);
+      final start = DateTime(2026, 12, 15, 20);
+      game = store.createGame(
+        gameDayId: day.id,
+        teams: [
+          TeamSide(name: 'Black', colorValue: 0xFF000000, playerIds: [jay.id]),
+          TeamSide(name: 'White', colorValue: 0xFFFFFFFF, playerIds: [danny.id]),
+        ],
+        rules: GameRules(),
+      )
+        ..status = GameStatus.finished
+        ..startedAt = start
+        ..videos.add(
+          VideoLink(
+            id: 'v',
+            url: 'https://youtu.be/abc',
+            videoId: 'abc',
+            anchorMs: synced ? start.millisecondsSinceEpoch : null,
+          ),
+        );
+      store.saveGame(game);
+      final log = Scorer(store, game, start: start);
+      log.log(jay, EventType.insideMade);
+      log.log(danny, EventType.outsideMade);
+    });
+    store.setCanEdit(canEdit);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: store),
+          Provider(create: (_) => StatsEngine(store)),
+        ],
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(Brightness.dark),
+          home: VideoScreen(dayId: day.id, videoLinkId: 'v', gameId: game.id),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  final menu = find.byType(PopupMenuButton<String>);
+
+  testWidgets('a synced video goes straight to its plays, with Re-sync in the menu', (tester) async {
+    await open(tester, synced: true);
+    expect(find.textContaining('scoresheet'), findsNothing);
+    expect(find.text('Sync now'), findsNothing);
+    expect(find.byIcon(Icons.play_circle_fill_rounded), findsNWidgets(2));
+    expect(find.textContaining('press and hold the play'), findsOneWidget);
+    await tester.tap(menu);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Re-sync video'), findsOneWidget);
+  });
+
+  testWidgets('members see the plays and nothing about syncing', (tester) async {
+    await open(tester, synced: true, canEdit: false);
+    expect(find.byIcon(Icons.play_circle_fill_rounded), findsNWidgets(2));
+    expect(menu, findsNothing);
+    expect(find.textContaining('press and hold'), findsNothing);
+  });
+
+  testWidgets('a video that is not synced still says how', (tester) async {
+    await open(tester, synced: false);
+    expect(find.text('Sync now'), findsOneWidget);
+    expect(menu, findsNothing);
+    expect(find.byIcon(Icons.play_circle_fill_rounded), findsNothing);
+  });
+}
