@@ -6,6 +6,7 @@ import '../models/game_day.dart';
 import '../models/game_event.dart';
 import '../models/player.dart';
 import '../models/team.dart';
+import 'format.dart';
 import 'scoring.dart';
 
 /// Accumulated box-score numbers (one game, a day, or a whole career).
@@ -189,8 +190,8 @@ class PlayerGameLine {
 
 enum StatsRange {
   allTime('All time'),
-  last30('Last 30 days', 30),
-  last14('Last 2 weeks', 14);
+  last14('Last 2 weeks', 14),
+  last30('Last 30 days', 30);
 
   const StatsRange(this.label, [this.days]);
   final String label;
@@ -210,14 +211,16 @@ enum StatsRange {
 /// shots and assists, so there's no 3P% (nobody logs missed threes; it would read 100%) or fouls. Rebounds, steals
 /// and blocks are there only when the crew tracks them: use [shown], not [values].
 enum StatCategory {
-  points('Points', 'PPG', '🏀'),
-  assists('Assists', 'APG', '🎯'),
+  points('Points per game', 'PPG', '🏀'),
+  assists('Assists per game', 'APG', '🎯'),
   winPct('Win %', 'WIN%', '🏆'),
   wins('Wins', 'W', '👑'),
+  totalPoints('Total points', 'PTS', '💯'),
+  totalAssists('Total assists', 'AST', '🤝'),
   threes('Threes made', '3PM', '🔥'),
-  rebounds('Rebounds', 'RPG', '🧲'),
-  steals('Steals', 'SPG', '🥷'),
-  blocks('Blocks', 'BPG', '🚫'),
+  rebounds('Rebounds per game', 'RPG', '🧲'),
+  steals('Steals per game', 'SPG', '🥷'),
+  blocks('Blocks per game', 'BPG', '🚫'),
   games('Games played', 'GP', '📅');
 
   const StatCategory(this.label, this.short, this.emoji);
@@ -233,13 +236,15 @@ enum StatCategory {
       ];
 
   /// A plain count, so there's no minimum number of games to qualify.
-  bool get isTotal => this == wins || this == threes || this == games;
+  bool get isTotal => const {wins, totalPoints, totalAssists, threes, games}.contains(this);
 
   double? valueOf(StatLine l) => switch (this) {
         points => l.per(l.pts),
         assists => l.per(l.ast),
         winPct => l.winPct,
         wins => l.wins.toDouble(),
+        totalPoints => l.pts.toDouble(),
+        totalAssists => l.ast.toDouble(),
         threes => l.outM.toDouble(),
         rebounds => l.per(l.reb),
         steals => l.per(l.stl),
@@ -256,6 +261,8 @@ enum StatCategory {
         points => '${l.pts} pts · ${l.gp} GP',
         assists => '${l.ast} ast · ${l.gp} GP',
         winPct || wins || games => '${l.wins}-${l.losses}',
+        totalPoints => '${formatAvg(l.per(l.pts))} PPG · ${l.gp} GP',
+        totalAssists => '${formatAvg(l.per(l.ast))} APG · ${l.gp} GP',
         threes => '${l.gp} GP',
         rebounds => '${l.reb} reb · ${l.gp} GP',
         steals => '${l.stl} stl · ${l.gp} GP',

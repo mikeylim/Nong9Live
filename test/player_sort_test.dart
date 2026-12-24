@@ -156,7 +156,7 @@ void main() {
   });
 
   testWidgets('leaderboards: PPG, APG, WIN%, W first, and nothing the crew does not record', (tester) async {
-    expect(StatCategory.shown(extras: false).map((c) => c.short), ['PPG', 'APG', 'WIN%', 'W', '3PM', 'GP']);
+    expect(StatCategory.shown(extras: false).map((c) => c.short), ['PPG', 'APG', 'WIN%', 'W', 'PTS', 'AST', '3PM', 'GP']);
     await open(tester, const StatsScreen());
     expect(find.text('Last 2 weeks'), findsOneWidget);
     expect(find.text('This year'), findsNothing);
@@ -166,10 +166,30 @@ void main() {
     expect(StatsEngine(store).records().map((r) => r.label), everyElement(isNot(contains('rebounds'))));
   });
 
+  testWidgets('total points and assists count everyone, even after one game', (tester) async {
+    p['Hot'] = addPlayer(store, 'Hot');
+    store.saveTeam(store.teams.firstWhere((t) => t.name == 'Dark')..playerIds.add(p['Hot']!.id));
+    play(4, ['Hot'], ['Ann', 'Bo'], [for (var i = 0; i < 5; i++) ('Hot', null)]);
+    final stats = StatsEngine(store);
+    List<(String, String, String)> top(StatCategory c) =>
+        [for (final r in stats.leaders(c).take(3)) (r.player.name, c.format(r.value), c.detail(r.line))];
+    expect(top(StatCategory.totalPoints),
+        [('Di', '12', '4.0 PPG · 3 GP'), ('Hot', '10', '10.0 PPG · 1 GP'), ('Bo', '6', '1.5 PPG · 4 GP')]);
+    expect(top(StatCategory.totalAssists).take(2), [('Cy', '6', '2.0 APG · 3 GP'), ('Ann', '3', '0.8 APG · 4 GP')]);
+
+    await open(tester, const StatsScreen());
+    expect(find.text('Points per game'), findsOneWidget);
+    await sortBy(tester, '💯 PTS');
+    expect(find.text('Total points'), findsOneWidget);
+    expect(find.text('10.0 PPG · 1 GP'), findsOneWidget);
+    await sortBy(tester, '🤝 AST');
+    expect(find.text('Total assists'), findsOneWidget);
+  });
+
   test('last 2 weeks and last 30 days go by the date of the run', () {
     final stats = StatsEngine(store); // three games on Dec 15
     int games(StatsRange r, DateTime now) => stats.career(p['Di']!.id, range: r, now: now).gp;
-    expect(StatsRange.values.map((r) => r.label), ['All time', 'Last 30 days', 'Last 2 weeks']);
+    expect(StatsRange.values.map((r) => r.label), ['All time', 'Last 2 weeks', 'Last 30 days']);
     expect(games(StatsRange.last14, DateTime(2026, 12, 29, 23, 50)), 3, reason: 'two weeks later, all evening');
     expect(games(StatsRange.last14, DateTime(2026, 12, 30, 0, 10)), 0);
     expect(games(StatsRange.last30, DateTime(2027, 1, 14, 23)), 3, reason: 'a new year changes nothing');
