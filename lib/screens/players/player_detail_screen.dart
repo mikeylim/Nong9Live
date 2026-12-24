@@ -13,6 +13,7 @@ import '../../widgets/common.dart';
 import '../game/game_summary_screen.dart';
 import '../teams/team_screen.dart';
 import 'player_edit_screen.dart';
+import 'player_sections.dart';
 
 class PlayerDetailScreen extends StatefulWidget {
   const PlayerDetailScreen({super.key, required this.playerId});
@@ -41,6 +42,8 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
     final metric = store.settings.metric;
     final streak = stats.streak(p.id);
     final mates = stats.teammates(p.id);
+    final links = stats.connections(p.id, range: _range);
+    final versus = stats.versus(p.id, range: _range);
     final cs = Theme.of(context).colorScheme;
     // Always from every game, whatever period the stats above show.
     final styles = CrewStyles(stats);
@@ -139,9 +142,13 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
                     ),
                   )
                 else ...[
-                  _statGrid(line, extras: store.settings.trackExtras),
+                  _statGrid(stats, line, extras: store.settings.trackExtras),
                   const SizedBox(height: 10),
                   _badges(context, line, streak, high),
+                ],
+                if (careerGames > FormCard.games) ...[
+                  const SectionHeader('Last ${FormCard.games} games', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
+                  FormCard(log: stats.gameLog(p.id), usual: stats.career(p.id)),
                 ],
                 if (log.length >= 2) ...[
                   const SectionHeader('Points per game', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
@@ -161,6 +168,14 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
                       child: Text(p.bio!, style: const TextStyle(fontSize: 15)),
                     ),
                   ),
+                ],
+                if (links.to.isNotEmpty || links.from.isNotEmpty) ...[
+                  const SectionHeader('Connections', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
+                  ConnectionsCard(to: links.to, from: links.from),
+                ],
+                if (versus.isNotEmpty) ...[
+                  const SectionHeader('Against each team', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
+                  VersusCard(rows: versus),
                 ],
                 if (mates.isNotEmpty) ...[
                   const SectionHeader('Best teammates', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
@@ -206,18 +221,30 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
     );
   }
 
-  Widget _statGrid(StatLine l, {required bool extras}) {
+  Widget _statGrid(StatsEngine stats, StatLine l, {required bool extras}) {
+    String place(double Function(StatLine) value) => switch (stats.rank(widget.playerId, value, range: _range)) {
+      (final n, final of) => '${ordinal(n)} of $of',
+      null => 'not ranked yet',
+    };
+    StatBox average(String label, int Function(StatLine) of, {bool highlight = false}) => StatBox(
+      label: label,
+      value: formatAvg(l.per(of(l))),
+      sub: '${of(l)} total',
+      note: place((x) => x.per(of(x))),
+      highlight: highlight,
+    );
     // Percentages mean nothing until misses are logged too: with only makes they'd all read 100%.
     final misses = l.fga > l.fgm || l.fta > l.ftm;
     final boxes = [
-      StatBox(label: 'PPG', value: formatAvg(l.per(l.pts)), sub: '${l.pts} total', highlight: true),
-      if (extras) StatBox(label: 'RPG', value: formatAvg(l.per(l.reb)), sub: '${l.reb} total'),
-      StatBox(label: 'APG', value: formatAvg(l.per(l.ast)), sub: '${l.ast} total'),
-      StatBox(label: 'Record', value: '${l.wins}-${l.losses}', sub: '${formatPct(l.winPct)} wins'),
+      average('PPG', (x) => x.pts, highlight: true),
+      average('APG', (x) => x.ast),
+      average('Created', (x) => x.created),
       if (extras) ...[
-        StatBox(label: 'SPG', value: formatAvg(l.per(l.stl)), sub: '${l.stl} total'),
-        StatBox(label: 'BPG', value: formatAvg(l.per(l.blk)), sub: '${l.blk} total'),
+        average('RPG', (x) => x.reb),
+        average('SPG', (x) => x.stl),
+        average('BPG', (x) => x.blk),
       ],
+      StatBox(label: 'Record', value: '${l.wins}-${l.losses}', sub: '${formatPct(l.winPct)} wins'),
       if (misses) ...[
         StatBox(label: 'FG%', value: formatPct(l.fgPct), sub: '${l.fgm}/${l.fga}'),
         StatBox(label: '3P%', value: formatPct(l.outPct), sub: '${l.outM}/${l.outA}'),
@@ -228,17 +255,32 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
         StatBox(label: '3PM', value: '${l.outM}', sub: 'threes made'),
         StatBox(label: 'GP', value: '${l.gp}', sub: l.gp == 1 ? 'game' : 'games'),
       ],
+      StatBox(label: 'Winners', value: '${l.winners}', sub: 'winning shots'),
+      StatBox(label: 'Late pts', value: '${l.latePts}', sub: 'end of games'),
     ];
-    return LayoutBuilder(
-      builder: (context, c) {
-        const gap = 8.0;
-        final w = (c.maxWidth - gap * 2) / 3;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [for (final b in boxes) SizedBox(width: w, child: b)],
-        );
-      },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, c) {
+            const gap = 8.0;
+            final w = (c.maxWidth - gap * 2) / 3;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [for (final b in boxes) SizedBox(width: w, child: b)],
+            );
+          },
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: Text(
+            'Created: own points plus points scored off their passes, per game. '
+            'Late: points once a team is ${StatLine.lateMargin} or fewer from winning.',
+            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+        ),
+      ],
     );
   }
 

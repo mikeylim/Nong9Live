@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart' show Color;
 
 import '../data/app_store.dart';
@@ -17,6 +19,19 @@ class StatLine {
 
   /// Baskets that came off a teammate's pass.
   int assisted = 0;
+
+  /// Points teammates scored off this player's passes.
+  int assistPts = 0;
+
+  /// Points scored once a team was [lateMargin] or fewer from winning (games to a target score only).
+  int latePts = 0;
+  static const lateMargin = 3;
+
+  /// Shots that won a game to a target score.
+  int winners = 0;
+
+  /// Points this player had a hand in: scored, or passed for.
+  int get created => pts + assistPts;
 
   int get fgm => inM + outM;
   int get fga => inA + outA;
@@ -92,6 +107,9 @@ class StatLine {
     pf += o.pf;
     airballs += o.airballs;
     assisted += o.assisted;
+    assistPts += o.assistPts;
+    latePts += o.latePts;
+    winners += o.winners;
   }
 }
 
@@ -327,20 +345,33 @@ class StatsEngine {
       for (final e in events)
         if (e.type == EventType.assist) e.linkedId,
     };
+    final byId = {for (final e in events) e.id: e};
+    final target = g.rules.targetScore;
+    final score = [0, 0];
+    // Credit the player even if they were moved between teams mid-game.
+    StatLine lineOf(String pid, int team) =>
+        players[team][pid] ?? players[1 - team][pid] ?? (players[team][pid] = StatLine()..gp = 1);
     for (final e in events) {
       if (e.team < 0 || e.team > 1) continue;
+      final late = target != null && max(score[0], score[1]) >= target - StatLine.lateMargin;
+      score[e.team] += e.points;
       if (e.type.isExtra && !extras) continue;
       totals[e.team].add(e);
       final pid = e.playerId;
       if (pid == null) continue;
-      // Credit the player even if they were moved between teams mid-game.
-      final line = players[e.team][pid] ?? players[1 - e.team][pid] ?? (players[e.team][pid] = StatLine()..gp = 1);
+      final line = lineOf(pid, e.team);
       line.add(e);
+      if (late) line.latePts += e.points;
+      if (e.type == EventType.assist) line.assistPts += byId[e.linkedId]?.points ?? 0;
       if (e.type.isMade && e.type.isFieldGoal && passedTo.contains(e.id)) line.assisted++;
     }
     final scores = teamScores(events);
     final winner = g.isFinished ? leaderIndex(scores) : null;
     if (winner != null) {
+      final last = events.where((e) => e.points > 0).last;
+      if (last.playerId case final pid? when last.team == winner && targetReached(g.rules, scores)) {
+        lineOf(pid, winner).winners++;
+      }
       for (var t = 0; t < 2; t++) {
         for (final l in players[t].values) {
           if (t == winner) {
@@ -517,6 +548,65 @@ class StatsEngine {
       return cmp != 0 ? cmp : b.line.gp.compareTo(a.line.gp);
     });
     return rows;
+  }
+
+  /// Where [playerId] stands in the crew on [value], as (place, players ranked). Null until they've played the
+  /// crew's minimum number of games.
+  (int, int)? rank(
+    String playerId,
+    double Function(StatLine) value, {
+    StatsRange range = StatsRange.allTime,
+    DateTime? now,
+  }) {
+    final min = store.settings.minGamesForLeaders;
+    final mine = career(playerId, range: range, now: now);
+    if (mine.gp < min) return null;
+    final all = [
+      for (final p in store.allPlayers)
+        if (career(p.id, range: range, now: now) case final l when l.gp >= min) value(l),
+    ];
+    return (1 + all.where((v) => v > value(mine)).length, all.length);
+  }
+
+  /// Teammates whose baskets came off [playerId]'s passes ([to]), and whose passes [playerId] scored from ([from]),
+  /// with how many, most first.
+  ({List<(Player, int)> to, List<(Player, int)> from}) connections(
+    String playerId, {
+    StatsRange range = StatsRange.allTime,
+    DateTime? now,
+  }) {
+    final to = <String, int>{}, from = <String, int>{};
+    for (final l in gameLog(playerId, range: range, now: now)) {
+      final events = store.eventsFor(l.game.id);
+      final scorers = {
+        for (final e in events)
+          if (e.type.isMade) e.id: e.playerId,
+      };
+      for (final e in events.where((e) => e.type == EventType.assist)) {
+        final passer = e.playerId, scorer = scorers[e.linkedId];
+        if (passer == null || scorer == null) continue;
+        if (passer == playerId) to[scorer] = (to[scorer] ?? 0) + 1;
+        if (scorer == playerId) from[passer] = (from[passer] ?? 0) + 1;
+      }
+    }
+    List<(Player, int)> most(Map<String, int> counts) => [
+          for (final e in counts.entries)
+            if (store.player(e.key) case final p?) (p, e.value),
+        ]..sort((a, b) => b.$2 != a.$2 ? b.$2.compareTo(a.$2) : a.$1.name.compareTo(b.$1.name));
+    return (to: most(to), from: most(from));
+  }
+
+  /// [playerId]'s numbers against each set team they've faced.
+  List<(Team, StatLine)> versus(String playerId, {StatsRange range = StatsRange.allTime, DateTime? now}) {
+    final lines = <String, StatLine>{};
+    for (final l in gameLog(playerId, range: range, now: now)) {
+      final id = l.game.teams[1 - l.team].teamId;
+      if (id != null) (lines[id] ??= StatLine()).merge(l.line);
+    }
+    return [
+      for (final t in [...store.teams, ...store.pastTeams])
+        if (lines[t.id] case final line?) (t, line),
+    ];
   }
 
   /// Win rate with each teammate, best duos first.

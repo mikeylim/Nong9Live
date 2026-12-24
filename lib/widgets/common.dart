@@ -151,10 +151,13 @@ class EmptyState extends StatelessWidget {
 
 /// Small label + big number.
 class StatBox extends StatelessWidget {
-  const StatBox({super.key, required this.label, required this.value, this.sub, this.highlight = false});
+  const StatBox({super.key, required this.label, required this.value, this.sub, this.note, this.highlight = false});
   final String label;
   final String value;
   final String? sub;
+
+  /// A second small line, e.g. where the player ranks.
+  final String? note;
   final bool highlight;
 
   @override
@@ -180,8 +183,9 @@ class StatBox extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(value, style: scoreStyle(28, color: highlight ? AppColors.orange : cs.onSurface, weight: FontWeight.w800)),
           ),
-          if (sub != null)
-            Text(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+          for (final t in [sub, note])
+            if (t != null)
+              Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
         ],
       ),
     );

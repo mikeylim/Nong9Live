@@ -20,6 +20,12 @@ String formatPct(double? v) => v == null ? '—' : '${(v * 100).toStringAsFixed(
 
 String formatAvg(double v) => v.toStringAsFixed(1);
 
+/// 1st, 2nd, 3rd, 4th, 11th, 21st...
+String ordinal(int n) {
+  final teen = n % 100 >= 11 && n % 100 <= 13;
+  return '$n${teen ? 'th' : switch (n % 10) { 1 => 'st', 2 => 'nd', 3 => 'rd', _ => 'th' }}';
+}
+
 String madeAttempts(int m, int a) => '$m-$a';
 
 String formatDay(DateTime d) => DateFormat('EEE, MMM d').format(d);
