@@ -1,66 +1,212 @@
 # Nong9 Live 🏀
 
 Scorekeeper, stat tracker and highlight finder for a weekly pickup run or a
-community league with a fixed crew. Teams change every week; the stats follow
-each player.
+community league with a fixed crew. Score games live, type them in later, or let
+an AI draft the stats from the game's YouTube video.
+
+- **Android:** [download the latest APK](https://github.com/mikeylim/Nong9Live/releases/latest/download/nong9live.apk)
+- **iPhone or computer:** open https://nong9-live.web.app
+- **What changed:** [version history](#version-history) below, full notes on the
+  [Releases page](https://github.com/mikeylim/Nong9Live/releases)
 
 ## Features
 
-| Area | What it does |
+### Game days and teams
+
+- **Runs:** one "run" per game day, with the date, gym, who showed up and any
+  number of games. Each run shows its scores, a team results table, day leaders
+  (sort by W-L, PTS or AST) and the Day MVP.
+- **Set teams:** make your teams once, with a name, color and players. They get
+  standings (GP, W, L, +/-), a team page with every game by date, and can be
+  retired when a new season starts.
+- **Game setup:** tap two teams for the matchup and only the players who are
+  there get filled in. It suggests who's up next: the winner stays and the team
+  that has waited longest comes on. No set teams? Use ⚖️ **Balance** (points,
+  assists, win rate, guards and bigs) or 🎲 **Random**, 5 on 5 by default.
+- **Shirts:** games are black vs white. The winner keeps its shirt, and
+  **Swap shirts** flips them.
+- **Subs:** a side plays as the team most of its players are on, so the win or
+  loss goes to the right team.
+- **Game numbers** can be set to match the video titles, and can skip.
+
+### Three ways to record a game
+
+| | How it works |
 |---|---|
-| **Runs** | One "run" per game day: date, gym, who showed up (whole crew pre-checked), any number of games. History of every run with scores and Day MVP. |
-| **Team builder** | Players-per-team stepper, ⚖️ **Balance** (uses points, assists and win rate + spreads guards/bigs), 🎲 **Random**, "Same as last game". Whoever has played the fewest games today gets in first. 🔒 Lock a team for **winner stays**. Shirt-color team names. |
-| **Live scorer** | Jumbotron scoreboard, tap a player → action pad (+1/+2/+3, misses, REB, AST, STL, BLK, TO, FOUL, AIRBALL). Asks "Assisted by?" after makes and "Rebound?" after misses (both optional). Undo, full play-by-play with delete, team fouls, optional game clock, "first to N" (+ win by 2) with game-over prompt, subs mid-game, team-only scoring. Supports **2s & 3s** and streetball **1s & 2s**. Screen stays on. |
-| **Game summary** | Final score with confetti, auto MVP (Game Score, override-able), box score per team, play-by-play, share as text, **Next game** → winner stays / run it back / new teams. |
-| **Players** | Trading-card profiles: photo **or a custom cartoon avatar** (skin, hair, expression, facial hair, glasses/goggles, headband, jersey + number, or 🎲 surprise me), nickname, jersey #, positions (G/F/C), height/weight (cm/kg or ft/lb), shooting hand, strengths & weaknesses, bio. Career splits, streaks, career highs, points created, crew ranks, late points and winning shots, form over the last 5 games, who sets up whom, records against each team, points-per-game chart with dates, a play style and scouting report worked out from recorded games, best teammates (win % together), game log. |
-| **Stats** | Leaderboards (total points, total assists, 3PM, W, PPG, APG, WIN%, GP) with podium, and single-game records. Rebounds, steals and blocks are hidden everywhere until you turn them on in Settings. All time / last 2 weeks / last 30 days. |
-| **YouTube** | Each game gets its own video: add the link on the game's page and watch it inside the app. **Sync** once (pause on the tip-off, tap Sync) and every play in that game becomes a tap-to-jump moment. Filter by player ("all of Jay's buckets"). Filmed in parts? Add each part. Older runs' run-level videos can be moved into a game. |
-| **Ref mode** | Soundboard: whistle, swish/+1/+2/+3, airball (sad trombone), brick, block, steal, travel, timeout horn, crowd, air horn, tip-off, game-over buzzer. 24/14 shot clock with countdown beeps. Text-to-speech announcer ("Jay for three!", "Rejected!", "Game point, Black!") + say-anything box. The same sounds fire automatically while scoring (toggle in Settings). |
-| **Data** | Everything stays on the phone (offline at the gym). Export/restore a backup file (photos included) to move phones or hand scoring to someone else. Demo data to try it out. |
+| **Live** | Jumbotron scoreboard: tap a player, then +1/+2/+3, a miss, assist, turnover, foul or airball. Asks "Assisted by?" after a basket (optional). Undo, subs mid-game, optional game clock, "first to N" with win by 2. Standard **2s & 3s** or streetball **1s & 2s**. |
+| **Typed in later** | *Start a game → Played already? Add its stats → Type in the baskets.* Add baskets one at a time while the video plays, or paste a list with one per line, like `0:35 Jay 2 (Sam)`. Misspelled names are pointed out before anything is added. |
+| **AI draft** | Add the YouTube link and tap **Make stats with AI**. It drafts every basket, scorer and assist, and a scorekeeper checks them. Nothing counts until the review is finished. See [AI stats from video](#ai-stats-from-video). |
+
+Any finished game can be fixed later (baskets, times, teams, shirts, number,
+MVP), and all stats recalculate.
+
+### Game page and video
+
+- Final score, automatic MVP (can be changed), box score per team, share as
+  text, and a play-by-play from the first basket to the last.
+- **Next game:** winner stays, run it back, or new teams.
+- **YouTube:** each game has its own video, in one or more parts. Sync it once
+  at the tip-off and every play becomes a tap-to-jump moment. Filter by player to
+  see all of someone's baskets, or press and hold a play to fix its time.
+
+### Players and stats
+
+- **Profiles:** photo or custom cartoon avatar, nickname, jersey number,
+  positions, height and weight, shooting hand, bio. Sort the crew by team, name
+  or stats.
+- **Player page:** averages with crew rank, career highs, streaks, points
+  created, last 5 games, winning shots and late points, who sets up whom, best
+  teammates, record against each team, points chart, game log.
+- **Play style and scouting report** are worked out from recorded games and
+  appear after 3 games (*Minimum games for averages* in Settings).
+- **Leaderboards:** total points, total assists, threes made, wins, PPG, APG,
+  WIN% and games played, for all time, the last 2 weeks or the last 30 days.
+  Single-game records list everyone who is tied.
+- **Rebounds, steals and blocks** are hidden everywhere until you turn them on
+  in Settings.
+
+### Ref mode
+
+- **Soundboard:** whistle, swish, airball, brick, block, travel, buzzer and
+  more, plus a 24/14 shot clock with countdown beeps.
+- **Announcer:** calls plays out loud ("Jay for three!", "Game point, Black!")
+  and says anything you type. The same sounds play by themselves while scoring;
+  turn them off in Settings.
+
+### Data
+
+- **In a crew:** everyone sees the same games and stats, on Android or in a
+  browser. Scoring works with no signal and syncs later.
+- **Without an account:** everything stays on the one phone.
+- Export or restore a backup file (photos included), or load demo data to try
+  the app out.
 
 ## Run it
 
 ```bash
 flutter pub get
-flutter run                      # phone plugged in with USB debugging, or an emulator
-flutter test                     # 35 unit + widget tests
+flutter run          # phone plugged in with USB debugging, or an emulator
 ```
 
-### Install on your Android phone without a cable
+### Tests
 
 ```bash
-flutter build apk --release --split-per-abi
+flutter analyze && flutter test                          # app
+cd tool/rules-test && npm install && npm test            # security rules (local emulator)
+
+python3 -m venv functions/venv && functions/venv/bin/pip install pytest   # once
+functions/venv/bin/python -m pytest -q functions/tests   # AI pipeline (no API key needed)
 ```
 
-Copy `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` to the phone
-(Drive, email, chat to yourself), open it, and allow "install unknown apps"
-when Android asks. Release builds are currently signed with the debug key,
-which is fine for personal sideloading. Set up a proper signing key before
-publishing to the Play Store.
+End-to-end test against the real Firebase project (makes throwaway accounts,
+then deletes them). Use an emulator, not a phone with your own data on it:
+`flutter test integration_test/cloud_e2e_test.dart -d <emulator>`.
+
+### Install on an Android phone
+
+**Without a cable:** open the
+[download link](https://github.com/mikeylim/Nong9Live/releases/latest/download/nong9live.apk)
+on the phone, open the file, and allow "install unknown apps" if Android asks.
+
+**With a cable** (USB debugging on, phone unlocked):
+
+```bash
+adb devices                                  # the phone should be listed as "device"
+curl -L -o ~/Downloads/nong9live.apk https://github.com/mikeylim/Nong9Live/releases/latest/download/nong9live.apk
+adb install -r ~/Downloads/nong9live.apk     # -r updates the app and keeps its data
+```
+
+**Your own build,** to try changes before a release:
+
+```bash
+flutter build apk --release --split-per-abi --target-platform android-arm64
+adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+```
+
+- Always use split builds. Their version codes are 2000 higher than plain
+  builds, so a plain build can't install over a released one.
+- Don't use `flutter install`: it removes the app first, which erases anything
+  kept only on that phone.
+- Release builds are signed with the debug key of the computer that made them. A
+  build from another computer won't install over them. Set up a proper signing key
+  before publishing to the Play Store.
+
+### Publish a new version
+
+```bash
+tool/release_android.sh <x.y.z> <notes.md>   # bumps the version, tests, builds, pushes, makes the GitHub release
+tool/deploy_web.sh                           # website (add --rules to also publish firestore.rules)
+```
+
+The download link always serves the newest release. The APK is on GitHub because
+Firebase Hosting's free plan doesn't allow `.apk` files.
 
 ## Project layout
 
 ```
 lib/
   main.dart, app.dart          app start, providers, bottom tabs
-  models/                      Player, GameDay, Game (+rules/teams/videos), VideoLink, GameEvent, AppSettings
+  models/                      Player, Team, GameDay, Game, GameEvent, VideoLink, AiDraft, AppSettings
   data/                        AppStore (Hive, in-memory + write-through), backup, photos, demo data
-  logic/                       stats engine, scoring rules, team balancer, YouTube parsing, formatting
-  services/                    SoundService (SFX + TTS), Announcer (which sound/line for a play)
-  screens/                     runs, game (team builder, live, summary), players, stats, ref, video, settings
-  widgets/                     shared UI (avatars, badges, game cards, box score table)
-assets/
-  sounds/                      synthesized WAVs (see tool/generate_sounds.py)
-  fonts/                       Barlow + Barlow Condensed (SIL OFL, see OFL.txt)
-  icon/                        app icon (see tool/generate_icon.py)
-tool/                          asset generators (pure Python, no dependencies)
-test/                          unit + widget tests
+  cloud/                       sign-in, crews, Firestore sync, check-in photos, AI jobs
+  logic/                       stats engine, scoring rules, play style, team balancer, typed-in baskets, draft review
+  services/                    sounds, voice clips, announcer
+  screens/                     auth, runs, game, review (AI drafts), players, teams, stats, ref, video, settings
+  widgets/                     shared UI (avatars, game cards, box score, standings, basket editor)
+functions/                     AI pipeline in Python: video -> play-by-play -> re-check -> draft
+worker/                        runs queued AI jobs (GitHub Actions, or by hand)
+.github/workflows/             the AI worker's schedule
+firestore.rules                who can read and change what
+assets/                        sounds, announcer clips, fonts, icon
+tool/                          release and deploy scripts, sound/voice/icon generators, rules tests
+tool/ai/                       scripts for testing and grading the AI by hand (own README)
+test/, integration_test/       unit, widget and end-to-end tests
 ```
 
 **How stats work:** a game stores only its play-by-play (`GameEvent`s). Scores,
 box scores, careers, leaderboards and records are all derived from those events,
 so **undo** is just deleting an event, and fixing an old game recalculates
 everything.
+
+## AI stats from video
+
+1. A scorekeeper adds a game's YouTube link, checks the line-ups and shirts, and
+   taps **Make stats with AI**. The video has to be public.
+2. The app queues a job in Firestore. A scheduled GitHub Actions workflow
+   (`.github/workflows/ai-worker.yml`) picks it up.
+3. Gemini watches the video in steps: who's who, the play-by-play, then a
+   close-up re-check of each basket.
+4. The result comes back as an **AI draft**. A scorekeeper jumps to each basket
+   in the video and accepts it, fixes it or rejects it, and adds any that were
+   missed. Warnings point out where points seem to be missing.
+5. **Finish review** adds the game to the stats.
+
+**Telling players apart:** there are no jersey numbers to read, so the AI goes
+by looks. **Check-in photos** on the run's page (one per player, from the front,
+full body, shoes visible) let the draft come back with names. Without them, the
+scorekeeper matches each described player to a name first.
+
+**Privacy:** Gemini gets the public video, the photos and codes like `BLACK-1`,
+never names. Photos are shrunk and stripped of location data on the phone, are
+visible only to admins and scorekeepers, and are deleted after 30 days. On
+Gemini's free plan, Google may use what it's sent to improve its products.
+
+**Limits:** the free plan covers a few games a day; the rest wait and continue
+by themselves. GitHub can also start the schedule late, so a draft can take a few
+hours.
+
+**Setup:** add three repository secrets, `GEMINI_API_KEY`, `NONG9_STATS_LOGIN`
+and `NONG9_STATS_PASSWORD` (a shared scorekeeper login; the worker serves the
+crews it belongs to). To run queued jobs now instead of waiting, put the same
+three in `.env` and run:
+
+```bash
+npm ci --prefix tool/rules-test
+NODE_PATH=tool/rules-test/node_modules node worker/run_ai_jobs.cjs
+```
+
+`functions/main.py` runs the same steps as a Cloud Function, for a project on
+Firebase's paid plan. It isn't deployed here.
 
 ## Announcer voice (ElevenLabs)
 
@@ -92,7 +238,7 @@ python3 tool/generate_voice.py --backup nong9live-backup.json   # whole roster f
 
 Create or join a **crew**; everyone in it sees the same runs, games, players
 and stats, on their phone or in a web browser (https://nong9-live.web.app).
-Or skip sign-in and use the app on one phone only, like before.
+Or skip sign-in and use the app on one phone only.
 
 Three ways in:
 
@@ -103,26 +249,26 @@ Three ways in:
   *Add a shared login* (e.g. username `scorer`, role Scorekeeper) and sends it
   to the people keeping score. Change its password there if it leaks; everyone
   on the old one is signed out within the hour.
-- **Guest:** open the invite link, type your name, done. On an iPhone,
-  add the page to the home screen first and join from the icon (the page shows
-  how): the icon keeps its own login. View only, no
-  password. Clearing the browser means tapping the link again.
+- **Guest:** open the invite link, type your name, done. View only, no password.
+  Clearing the browser means tapping the link again. On an iPhone, add the page
+  to the home screen first and join from the icon (the page shows how), because
+  the icon keeps its own login.
+
+How it works:
 
 - **Roles:** *Admin* (invites people, sets roles), *Scorekeeper* (creates runs
-  and games, keeps score, edits players), *Member* (sees everything, including
-  live scores, but can't change anything). The security rules in
+  and games, keeps score, edits players and teams), *Member* (sees everything,
+  including live scores, but can't change anything). The security rules in
   `firestore.rules` enforce this on the server, not just in the app.
 - **Inviting:** Settings → Invite people → share the link
   (`https://<project>.web.app/?join=CODE`) or the 6-letter code.
 - **Offline:** scoring works with no signal; changes sync when you reconnect.
-- **Check-in photos:** on a run's page, admins and scorekeepers take one
-  photo of each player from the front (full body, shoes visible) for the AI that reads game
-  videos (`tool/ai/`). Shrunk and stripped of location data on the phone, visible
-  only to admins and scorekeepers, deleted after 30 days.
 - **Bringing existing data:** when creating a crew you can upload what's
   already on your phone.
 
 ### Firebase setup (once)
+
+The free Spark plan is enough.
 
 ```bash
 firebase login                                  # or: firebase login --reauth
@@ -132,24 +278,9 @@ flutter build web --release && firebase deploy --only hosting --project <project
 ```
 
 Then in the Firebase console → Authentication → Sign-in method, turn on
-**Email/Password** (usernames use it too), **Anonymous** (guests) and **Google**. For Google sign-in on Android, add the
-signing key's SHA-1 (Project settings → Android app).
-
-Redeploying the website: `tool/deploy_web.sh` (add `--rules` to also publish
-`firestore.rules`). Firebase Hosting's free plan doesn't allow `.apk` files,
-so the Android app is shared through GitHub Releases instead:
-https://github.com/mikeylim/Nong9Live/releases/latest/download/nong9live.apk.
-Publish a new one with `tool/release_android.sh <x.y.z> <notes.md>` (bumps the
-version, tests, builds, pushes and uploads `nong9live.apk`).
-Always use split builds: they get version codes 2000 higher than plain builds,
-so a plain build can't install over a split one without uninstalling (which
-erases anything kept only on that phone).
-
-Rules tests (local emulator, no project needed):
-`cd tool/rules-test && npm install && npm test`.
-
-End-to-end test against the real project (makes throwaway accounts, then
-deletes them): `flutter test integration_test/cloud_e2e_test.dart -d <android device>`.
+**Email/Password** (usernames use it too), **Anonymous** (guests) and **Google**.
+For Google sign-in on Android, add the signing key's SHA-1 (Project settings →
+Android app).
 
 ## Customizing
 
@@ -164,11 +295,36 @@ deletes them): `flutter test integration_test/cloud_e2e_test.dart -d <android de
 - Built against Flutter 3.38 / Dart 3.10. Some dependencies are pinned below
   their latest versions because the newest ones need a newer Flutter.
   `flutter upgrade` and then `flutter pub upgrade` will lift them.
-- Verified on Android (emulator, API 36). The iOS project is configured
-  (photo/camera permissions, icon), but it hasn't been built because Xcode
-  isn't installed on this machine.
-- Data lives on one phone. If several people need to score or view live,
-  the next step is cloud sync (e.g. Firebase). Every model is already plain
-  JSON, so that's a contained change in `AppStore`.
+- Used on Android and on the web. The iOS project is configured (photo/camera
+  permissions, icon) but has never been built, so iPhones use the website.
 - Video sync assumes one continuous recording per video. If the camera was
   stopped mid-game, add the parts to the game separately and sync each one.
+- The AI can only log what the video shows. Calling the score out loud after
+  every basket helps it notice one the camera missed.
+
+## Version history
+
+The main change in each version. Full notes are on the
+[Releases page](https://github.com/mikeylim/Nong9Live/releases) from 1.3 on.
+
+| Version | Date | What's new |
+|---|---|---|
+| 1.18 | Dec 24, 2026 | More player stats (points created, crew rank, last 5 games, who sets up whom, record against each team, late points). Sides are named after the team with the most players. Tied records are all listed. Play-by-play runs first basket to last. |
+| 1.17 | Dec 23, 2026 | Leaderboards for total points and total assists. Synced videos open straight on their plays. |
+| 1.16 | Dec 22, 2026 | Type in or paste a game that was already played. Edit baskets and times on finished games. Stats for the last 2 weeks or 30 days. |
+| 1.15 | Dec 22, 2026 | Team results for each night, play style chart and scouting report from real games, one check-in photo per player. Rebounds, steals and blocks became optional. |
+| 1.14 | Dec 22, 2026 | Sort players by team or stats. Simpler leaderboards. |
+| 1.13 | Dec 22, 2026 | Sort the day leaders by wins, points or assists. |
+| 1.12 | Dec 19, 2026 | Fix the teams and shirts on any game. Better suggestions when adding past games. |
+| 1.11 | Dec 17, 2026 | **Make stats with AI** from a game's YouTube video. |
+| 1.10 | Dec 17, 2026 | Review AI drafts in the app before they count. |
+| 1.9 | Dec 15, 2026 | Black and white shirts tracked per game; the winner keeps its shirt. |
+| 1.8 | Dec 15, 2026 | Set teams with standings and team pages. |
+| 1.7 | Dec 14, 2026 | Reliable video times; pin a play to its moment in the video. |
+| 1.6 | Dec 14, 2026 | Custom game numbers to match the videos. |
+| 1.5 | Dec 12, 2026 | Each game has its own video. |
+| 1.4 | Dec 10, 2026 | Check-in photos. |
+| 1.3 | Dec 10, 2026 | Crews: cloud sync, roles, guest links and the website. |
+| 1.2 | Nov 17, 2026 | Custom cartoon avatars. |
+| 1.1 | Nov 17, 2026 | Realistic announcer voice. |
+| 1.0 | Nov 17, 2026 | Live scoring, stats, player profiles, video highlights and ref mode. |

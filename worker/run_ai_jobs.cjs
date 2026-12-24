@@ -4,7 +4,7 @@
 // scorekeeper login, picks up queued jobs (and waiting ones whose time has come), runs every step with
 // functions/step_cli.py (the same code a Cloud Function would run) and writes the AI draft into the game.
 //
-// Runs every 10 minutes in GitHub Actions (.github/workflows/ai-jobs.yml), or on a Mac:
+// Runs every 10 minutes in GitHub Actions (.github/workflows/ai-worker.yml), or on a Mac:
 //   NODE_PATH=tool/rules-test/node_modules node worker/run_ai_jobs.cjs [--dry-run]
 // Settings come from the environment, or from .env on a Mac: GEMINI_API_KEY, NONG9_STATS_LOGIN and
 // NONG9_STATS_PASSWORD. It works for every crew that login belongs to (NONG9_INVITE_CODE, if set,

@@ -1,7 +1,13 @@
-# AI stats from game videos (experiment)
+# AI stats from game videos: testing by hand
 
 Gemini watches a public YouTube video of one game and writes the play-by-play;
-we grade it against the game as scored in the app. Nothing here ships in the app yet.
+we grade it against the game as scored in the app.
+
+The app does this by itself now: **Make stats with AI** on a game's page runs the
+pipeline in `functions/` through `worker/run_ai_jobs.cjs` (see
+[AI stats from video](../../README.md#ai-stats-from-video)). The scripts here are
+for trying models and prompts, grading them, and adding games from answer sheets
+(`add_game.cjs`).
 
 **Privacy:** Gemini only sees player IDs (BLACK-1, WHITE-3…), never names. The
 ID → name maps, photos, crew snapshots and all results stay in the git-ignored
@@ -18,8 +24,8 @@ python3 -m venv tool/ai/.venv && tool/ai/.venv/bin/pip install -r tool/ai/requir
 1. **Photos:** in the app, open the run → **Check-in photos** → one photo of
    each player from the front (full body, shoes visible). Admins and scorekeepers only; deleted
    after 30 days. (Or drop files in `tool/ai/photos/<YYYY-MM-DD>/` named by player:
-   `Dohyun_front.jpg`, `Dohyun_back.jpg`; group photos: `group_black.jpg` plus a
-   line in `groups.txt`: `group_black.jpg: Dohyun, Jaeho, Taehan`, left to right.)
+   `Jay_front.jpg`, `Jay_back.jpg`; group photos: `group_black.jpg` plus a
+   line in `groups.txt`: `group_black.jpg: Jay, Sam, Danny`, left to right.)
    Screenshots from the night's own videos can be saved with the view `video`; the AI uses those instead of a
    player's check-in photo, because they show what the player wore in the game.
 2. **Line-ups and photos from the app:**
@@ -50,6 +56,11 @@ Filming tip: the people filming sometimes stop recording or look away, so a bask
 from the video. Calling the score out loud after every basket is what lets the AI notice.
 
 ## Results so far
+
+Dec 1 Game 5 (9 baskets), Gemini Helium, run from the app and checked by a scorekeeper:
+| Baskets found | Right scorer | Right 2/3 | Assists | Score |
+|---|---|---|---|---|
+| 9/9 | 9/9 | 9/9 | 7/9 | 12–7 (exact) |
 
 Dec 8 Game 2 (10 minutes, 5 baskets, one of them cut from the video), Gemini 4 Hydrogen:
 | Pass | Baskets found | Right scorer | Right 2/3 | Assists | Mistakes |
