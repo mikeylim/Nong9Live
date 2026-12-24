@@ -161,6 +161,14 @@ DateTime playedAt(Game game, GameDay? day) {
   return date.add(Duration(minutes: game.number));
 }
 
+/// Sorts games as they were played, first one first: by night, then by game number. Start times won't do within a
+/// night: a game added later has a made-up one.
+int comparePlayed(Game a, GameDay? dayA, Game b, GameDay? dayB) {
+  if (a.gameDayId == b.gameDayId) return a.number.compareTo(b.number);
+  final c = (dayA?.date ?? playedAt(a, null)).compareTo(dayB?.date ?? playedAt(b, null));
+  return c != 0 ? c : a.gameDayId.compareTo(b.gameDayId);
+}
+
 /// One team's results on one game day.
 class DayTeamResult {
   DayTeamResult({required this.name, required this.color, this.team});
@@ -304,12 +312,13 @@ class TeammateRow {
 }
 
 class GameRecord {
-  GameRecord(this.label, this.emoji, this.value, this.player, this.gameLine);
+  GameRecord(this.label, this.emoji, this.value, this.holders);
   final String label;
   final String emoji;
   final int value;
-  final Player player;
-  final PlayerGameLine gameLine;
+
+  /// Everyone who has done it and in which game, first to do it first.
+  final List<(Player, PlayerGameLine)> holders;
 }
 
 /// Read-only stats over the store, cached until the store changes.
@@ -422,7 +431,7 @@ class StatsEngine {
       }
     }
     for (final l in logs.values) {
-      l.sort((a, b) => b.when.compareTo(a.when));
+      l.sort((a, b) => comparePlayed(b.game, b.day, a.game, a.day));
     }
     return _logs = logs;
   }
@@ -430,7 +439,7 @@ class StatsEngine {
   TeamRecord teamRecord(Team t) {
     final r = TeamRecord(t);
     final games = store.allGames.where((g) => g.isFinished && g.teams.any((s) => s.teamId == t.id)).toList()
-      ..sort((a, b) => playedAt(b, store.gameDay(b.gameDayId)).compareTo(playedAt(a, store.gameDay(a.gameDayId))));
+      ..sort((a, b) => comparePlayed(b, store.gameDay(b.gameDayId), a, store.gameDay(a.gameDayId)));
     for (final g in games) {
       final side = g.teams.indexWhere((s) => s.teamId == t.id);
       final box = boxScore(g);
@@ -649,7 +658,7 @@ class StatsEngine {
     return '${first == GameResult.win ? 'W' : 'L'}$n';
   }
 
-  /// Best single-game performance for each stat, across everyone.
+  /// Best single-game performance for each stat, across everyone, with every tie.
   List<GameRecord> records({StatsRange range = StatsRange.allTime, DateTime? now}) {
     final defs = <(String, String, int Function(StatLine))>[
       ('Most points', '🏀', (l) => l.pts),
@@ -664,17 +673,25 @@ class StatsEngine {
     final n = now ?? DateTime.now();
     final out = <GameRecord>[];
     for (final (label, emoji, get) in defs) {
-      GameRecord? best;
+      var best = 1;
+      var holders = <(Player, PlayerGameLine)>[];
       for (final entry in _allLogs.entries) {
         final p = store.player(entry.key);
         if (p == null) continue;
         for (final l in entry.value) {
-          if (!range.includes(l.when, n)) continue;
           final v = get(l.line);
-          if (v > 0 && (best == null || v > best.value)) best = GameRecord(label, emoji, v, p, l);
+          if (v < best || !range.includes(l.date, n)) continue;
+          if (v > best) holders = [];
+          best = v;
+          holders.add((p, l));
         }
       }
-      if (best != null) out.add(best);
+      if (holders.isEmpty) continue;
+      holders.sort((a, b) {
+        final c = comparePlayed(a.$2.game, a.$2.day, b.$2.game, b.$2.day);
+        return c != 0 ? c : a.$1.name.compareTo(b.$1.name);
+      });
+      out.add(GameRecord(label, emoji, best, holders));
     }
     return out;
   }

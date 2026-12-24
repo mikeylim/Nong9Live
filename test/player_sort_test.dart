@@ -166,6 +166,30 @@ void main() {
     expect(StatsEngine(store).records().map((r) => r.label), everyElement(isNot(contains('rebounds'))));
   });
 
+  testWidgets('single-game records list every tie, first to do it first', (tester) async {
+    List<String> records() => [
+      for (final r in StatsEngine(store).records())
+        '${r.label} ${r.value}: ${[for (final (x, l) in r.holders) '${x.name} ${l.game.number}'].join(', ')}',
+    ];
+    // Three games alike: Di scores 4 and Cy passes for 2 each time.
+    expect(records(), ['Most points 4: Di 1, Di 2, Di 3', 'Most assists 2: Cy 1, Cy 2, Cy 3']);
+    play(4, ['Cy', 'Di'], ['Ann', 'Bo'], [('Bo', 'Ann'), ('Bo', 'Ann'), ('Cy', 'Di')]);
+    expect(records().first, 'Most points 4: Di 1, Di 2, Di 3, Bo 4');
+    await open(tester, const StatsScreen());
+    expect(find.textContaining('Show all'), findsNothing, reason: 'four fit');
+
+    play(5, ['Cy', 'Di'], ['Ann', 'Bo'], [('Cy', null), ('Cy', null)]);
+    await tester.pumpAndSettle();
+    expect(find.text('Dec 15 · Game 5'), findsNothing);
+    await tester.tap(find.text('Show all 5'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dec 15 · Game 5'), findsOneWidget);
+    expect(find.text('Show less'), findsOneWidget);
+
+    play(6, ['Cy', 'Di'], ['Ann', 'Bo'], [('Ann', null), ('Ann', null), ('Ann', null)]);
+    expect(records().first, 'Most points 6: Ann 6', reason: 'a better game replaces them all');
+  });
+
   testWidgets('total points and assists count everyone, even after one game', (tester) async {
     p['Hot'] = addPlayer(store, 'Hot');
     store.saveTeam(store.teams.firstWhere((t) => t.name == 'Dark')..playerIds.add(p['Hot']!.id));
@@ -195,6 +219,23 @@ void main() {
     expect(games(StatsRange.last30, DateTime(2027, 1, 14, 23)), 3, reason: 'a new year changes nothing');
     expect(games(StatsRange.last30, DateTime(2027, 1, 15)), 0);
     expect(games(StatsRange.allTime, DateTime(2028)), 3);
+  });
+
+  test('games go by night, then number, even when one was added later', () {
+    final stats = StatsEngine(store);
+    final [g1, g2, _] = store.allGames.toList()..sort((a, b) => a.number.compareTo(b.number));
+    store
+      ..saveGame(g1..startedAt = DateTime(2026, 12, 15, 21)) // a made-up time after Game 3's
+      ..saveGame(g2..startedAt = DateTime(2026, 12, 17, 14)); // typed in two days later
+    store.saveGameDay(GameDay(id: newId(), date: DateTime(2026, 12, 8)));
+    final early = store.gameDays.firstWhere((d) => d.date.day == 8);
+    final g9 = Game.fromJson({...g1.toJson(), 'id': newId(), 'gameDayId': early.id, 'number': 9});
+    store.saveGame(g9);
+    Scorer(store, g9).log(p['Bo'], EventType.insideMade); // Light wins that one
+    expect([for (final l in stats.gameLog(p['Di']!.id)) l.game.number], [3, 2, 1, 9], reason: 'newest first');
+    expect(stats.streak(p['Di']!.id), 'W3');
+    expect(stats.streak(p['Bo']!.id), 'L3');
+    expect([for (final b in stats.teamRecord(store.teams.first).games) b.game.number], [3, 2, 1, 9]);
   });
 
   test('a game added days later still counts on the night it was played', () {

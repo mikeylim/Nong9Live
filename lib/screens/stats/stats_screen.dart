@@ -144,38 +144,89 @@ class _StatsScreenState extends State<StatsScreen> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
               sliver: SliverList.builder(
                 itemCount: records.length,
-                itemBuilder: (context, i) {
-                  final r = records[i];
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 6),
-                    child: ListTile(
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => GameSummaryScreen(gameId: r.gameLine.game.id)),
-                      ),
-                      leading: Text(r.emoji, style: const TextStyle(fontSize: 26)),
-                      title: Text(r.label, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Row(
-                        children: [
-                          PlayerAvatar(player: r.player, size: 18),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              '${r.player.displayName} · ${formatDayShort(r.gameLine.date)}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                      trailing: Text('${r.value}', style: scoreStyle(28, color: AppColors.orange)),
-                    ),
-                  );
-                },
+                itemBuilder: (_, i) => _RecordCard(key: ValueKey(records[i].label), record: records[i]),
               ),
             ),
           ] else
             const SliverToBoxAdapter(child: SizedBox(height: 40)),
         ],
+      ),
+    );
+  }
+}
+
+/// A record and everyone who holds it; a long list of ties opens on a tap.
+class _RecordCard extends StatefulWidget {
+  const _RecordCard({super.key, required this.record});
+  final GameRecord record;
+
+  @override
+  State<_RecordCard> createState() => _RecordCardState();
+}
+
+class _RecordCardState extends State<_RecordCard> {
+  static const _shown = 3;
+  bool _all = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.record;
+    final cs = Theme.of(context).colorScheme;
+    // Never a button to show just one more.
+    final fits = r.holders.length <= _shown + 1;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 6),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Text(r.emoji, style: const TextStyle(fontSize: 24)),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(r.label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+                  Text('${r.value}', style: scoreStyle(28, color: AppColors.orange)),
+                ],
+              ),
+            ),
+            for (final (p, l) in _all || fits ? r.holders : r.holders.take(_shown))
+              InkWell(
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => GameSummaryScreen(gameId: l.game.id)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                  child: Row(
+                    children: [
+                      PlayerAvatar(player: p, size: 28),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          p.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      Text(
+                        '${formatDayShort(l.date)} · ${l.game.title}',
+                        style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (!fits)
+              TextButton(
+                onPressed: () => setState(() => _all = !_all),
+                child: Text(_all ? 'Show less' : 'Show all ${r.holders.length}'),
+              ),
+          ],
+        ),
       ),
     );
   }
