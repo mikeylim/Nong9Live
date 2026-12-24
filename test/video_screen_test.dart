@@ -7,6 +7,7 @@ import 'package:nong9live/logic/stats.dart';
 import 'package:nong9live/models/game.dart';
 import 'package:nong9live/models/game_day.dart';
 import 'package:nong9live/models/game_event.dart';
+import 'package:nong9live/screens/game/game_summary_screen.dart';
 import 'package:nong9live/screens/video/video_screen.dart';
 import 'package:nong9live/theme/app_theme.dart';
 import 'package:provider/provider.dart';
@@ -60,7 +61,7 @@ void main() {
   late GameDay day;
   late Game game;
 
-  Future<void> open(WidgetTester tester, {required bool synced, bool canEdit = true}) async {
+  Future<void> open(WidgetTester tester, {required bool synced, bool canEdit = true, bool gamePage = false}) async {
     WebViewPlatform.instance = _NoWebView();
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.75;
@@ -103,7 +104,9 @@ void main() {
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: buildTheme(Brightness.dark),
-          home: VideoScreen(dayId: day.id, videoLinkId: 'v', gameId: game.id),
+          home: gamePage
+              ? GameSummaryScreen(gameId: game.id)
+              : VideoScreen(dayId: day.id, videoLinkId: 'v', gameId: game.id),
         ),
       ),
     );
@@ -122,6 +125,29 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Re-sync video'), findsOneWidget);
+  });
+
+  testWidgets('plays run from first to last, on the game page and with the video', (tester) async {
+    for (final gamePage in [true, false]) {
+      await open(tester, synced: true, gamePage: gamePage);
+      await tester.pump(const Duration(seconds: 1));
+      final first = find.textContaining('Jay scores inside'), last = find.textContaining('Danny hits a three');
+      await tester.scrollUntilVisible(last, 200, scrollable: find.byType(Scrollable).first);
+      expect(tester.getTopLeft(first).dy, lessThan(tester.getTopLeft(last).dy), reason: 'game page: $gamePage');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+    }
+  });
+
+  testWidgets('members following a live game see the latest play on top', (tester) async {
+    await open(tester, synced: true, canEdit: false, gamePage: true);
+    store.saveGame(game..status = GameStatus.live);
+    await tester.pump(const Duration(seconds: 1));
+    final first = find.textContaining('Jay scores inside'), last = find.textContaining('Danny hits a three');
+    await tester.scrollUntilVisible(first, 200, scrollable: find.byType(Scrollable).first);
+    expect(tester.getTopLeft(last).dy, lessThan(tester.getTopLeft(first).dy));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
   });
 
   testWidgets('members see the plays and nothing about syncing', (tester) async {

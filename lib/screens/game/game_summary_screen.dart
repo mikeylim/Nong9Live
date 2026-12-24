@@ -661,7 +661,11 @@ class _PlayList extends StatelessWidget {
     final running = runningScores(events);
     final cs = Theme.of(context).colorScheme;
     final rows = <Widget>[];
-    for (var i = events.length - 1; i >= 0; i--) {
+    // First basket on top, like the video's list: the score and the video times both count up. Members following a
+    // live game get the latest on top instead.
+    final live = game.isLive && !game.isFixing;
+    for (var n = 0; n < events.length; n++) {
+      final i = live ? events.length - 1 - n : n;
       final e = events[i];
       final isHighlight = e.points > 0 || e.airball || e.type == EventType.block || e.type == EventType.steal;
       if (e.linkedId != null && e.type == EventType.assist) continue; // shown with the shot
