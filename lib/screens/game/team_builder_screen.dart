@@ -143,6 +143,7 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
       // The team plays in the shirt this side is wearing, not its team color.
       _teams[i] = t.toSide(present: _here)..colorValue = _teams[i].colorValue;
       _teams[1 - i].playerIds.removeWhere(_teams[i].playerIds.contains);
+      _store.nameByMostPlayers(_teams);
     });
   }
 
@@ -234,6 +235,7 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
       } else if (next == 0 && _locked[0] && !_locked[1]) {
         _teams[1].playerIds.add(p.id);
       }
+      _store.nameByMostPlayers(_teams);
     });
   }
 
@@ -497,6 +499,7 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
             padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
             child: Text(
               'Tap a player to move them: bench → ${_teams[0].name} → ${_teams[1].name}. '
+              '${_teams.any((t) => t.teamId != null) ? 'A side plays as the team most of its players are on. ' : ''}'
               'Balance uses points, assists and win rate; whoever has played the fewest games today gets in first.',
               style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
             ),
@@ -640,6 +643,7 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
           if (cur != null && _locked[cur]) return;
           if (cur != null) _teams[cur].playerIds.remove(p.id);
           if (!selected) team.playerIds.add(p.id);
+          _store.nameByMostPlayers(_teams);
         }),
         // Each button wears its side's shirt colour (W on white, B on black), faint until picked.
         child: Semantics(

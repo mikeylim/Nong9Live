@@ -252,6 +252,54 @@ void main() {
     await frames(tester, 20);
   });
 
+  test('a side of mostly subs plays as the team they are from', () async {
+    await setUpTeams();
+    TeamSide side(Team? t, List<String> names) =>
+        TeamSide(name: t?.name ?? 'Black', colorValue: shirtBlack, teamId: t?.id, playerIds: [for (final n in names) p[n]!.id]);
+    List<String> named(TeamSide a, TeamSide b) {
+      store.nameByMostPlayers([a, b]);
+      expect(a.colorValue, shirtBlack, reason: 'shirts stay');
+      return [a.name, b.name];
+    }
+
+    final sides = [side(black, ['Jay', 'Danny']), side(white, ['Chris', 'Alex', 'Kim'])];
+    expect(named(sides[0], sides[1]), ['Black', 'Red']);
+    expect(sides[1].teamId, red.id, reason: 'so its record gets the game');
+    expect(named(side(black, ['Jay', 'Chris']), side(red, ['Alex', 'Lee'])), ['Black', 'Red'], reason: 'a tie');
+    expect(named(side(black, ['Chris', 'Sam', 'Jay']), side(white, ['Danny'])), ['White', 'Black'], reason: 'both');
+    expect(named(side(black, ['Chris']), side(white, ['Sam', 'Lee'])), ['Black', 'White'], reason: 'never one team twice');
+    expect(named(side(null, ['Chris', 'Sam']), side(red, ['Alex'])), ['Black', 'Red'], reason: 'pickup side');
+    expect(named(side(black, []), side(red, ['Lee'])), ['Black', 'Red']);
+    store.retireTeams();
+    expect(named(side(black, ['Chris', 'Sam']), side(red, ['Alex'])), ['Black', 'Red'], reason: 'an earlier season');
+  });
+
+  testWidgets('setting up a game: the name follows as subs come in', (tester) async {
+    tester.view.physicalSize = const Size(1080, 4200);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+    late GameDay day;
+    await tester.runAsync(() async {
+      await setUpTeams();
+      day = run(here: ['Jay', 'Danny', 'Chris', 'Alex', 'Kim']); // Sam is out: Red's two fill in for White
+    });
+    await tester.pumpWidget(host(store, TeamBuilderScreen(dayId: day.id)));
+    await frames(tester);
+    expect(find.textContaining('A side plays as the team most of its players are on.'), findsOneWidget);
+    for (final n in ['Alex', 'Kim']) {
+      await tester.tap(find.bySemanticsLabel('$n: White'));
+      await frames(tester);
+    }
+    await tester.tap(find.textContaining('Tip off'));
+    await frames(tester);
+    final g = store.gamesFor(day.id).single;
+    expect(g.teams.map((s) => s.teamId), [black.id, red.id]);
+    expect(g.teams[1].playerIds.toSet(), {for (final n in ['Chris', 'Alex', 'Kim']) p[n]!.id});
+
+    await tester.pumpWidget(const SizedBox());
+    await frames(tester, 20);
+  });
+
   test('without teams, everyone is in one list by name', () async {
     await setUpTeams();
     store.retireTeams();

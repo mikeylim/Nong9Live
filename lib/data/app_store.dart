@@ -238,6 +238,31 @@ class AppStore extends ChangeNotifier {
   /// The current team [playerId] plays for, if any.
   Team? teamOf(String playerId) => teams.where((t) => t.playerIds.contains(playerId)).firstOrNull;
 
+  /// Names each set team's side after the team most of its players are on, so a side of mostly subs counts for the
+  /// team that really played. A tie changes nothing, nor would the same team on both sides. Pickup sides and teams
+  /// from earlier seasons keep their names.
+  void nameByMostPlayers(List<TeamSide> sides) {
+    final now = [
+      for (final s in sides)
+        if (team(s.teamId) case final own? when !own.archived) _mostPlayers(s) ?? own else null,
+    ];
+    if (now[0] != null && now[0]?.id == now[1]?.id) return;
+    for (final (i, t) in now.indexed) {
+      if (t == null || t.id == sides[i].teamId) continue;
+      sides[i]
+        ..name = t.name
+        ..teamId = t.id;
+    }
+  }
+
+  /// The current team with the most players on [side]; null for a tie.
+  Team? _mostPlayers(TeamSide side) {
+    final counts = [for (final t in teams) (t, side.playerIds.where(t.playerIds.contains).length)]
+      ..sort((a, b) => b.$2.compareTo(a.$2));
+    if (counts.isEmpty || counts.first.$2 == 0) return null;
+    return counts.length > 1 && counts[1].$2 == counts.first.$2 ? null : counts.first.$1;
+  }
+
   /// [players] team by team, then whoever has no team (null); by name within each. Teams with nobody in
   /// [players] are left out, and a crew without teams gets one group.
   List<(Team?, List<Player>)> byTeam(Iterable<Player> players) {

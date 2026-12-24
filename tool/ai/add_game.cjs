@@ -85,7 +85,12 @@ function build(sheet, players, teams, day, id = crypto.randomUUID()) {
   const sides = sheet.sides.map((s) => {
     const team = teams.find((t) => t.name === s.team);
     if (!team) throw new Error(`no team called "${s.team}" in the app`);
-    return { name: team.name, colorValue: SHIRTS[s.shirt], playerIds: s.players.map(find), teamId: team.id };
+    const playerIds = s.players.map(find);
+    // With subs, a side plays as the team most of its players are on (the app does the same).
+    const on = (t) => playerIds.filter((p) => t.playerIds.includes(p)).length;
+    const most = teams.find((t) => on(t) > on(team));
+    if (most) throw new Error(`the ${s.shirt} side has more ${most.name} players than ${team.name} players`);
+    return { name: team.name, colorValue: SHIRTS[s.shirt], playerIds, teamId: team.id };
   });
   const events = [];
   const score = {};

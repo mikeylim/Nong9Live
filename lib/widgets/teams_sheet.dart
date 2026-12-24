@@ -56,7 +56,11 @@ class _TeamsSheetState extends State<_TeamsSheet> {
             style: TextStyle(fontFamily: displayFont, fontWeight: FontWeight.w800, fontSize: 24),
           ),
           const SizedBox(height: 4),
-          Text('Stats already recorded stay with each player.', style: TextStyle(color: cs.onSurfaceVariant)),
+          Text(
+            'Stats already recorded stay with each player.'
+            '${g.teams.any((t) => t.teamId != null) ? ' A side plays as the team most of its players are on.' : ''}',
+            style: TextStyle(color: cs.onSurfaceVariant),
+          ),
           for (var i = 0; i < 2; i++)
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -136,6 +140,7 @@ class _TeamsSheetState extends State<_TeamsSheet> {
                           t.playerIds.remove(p.id);
                         }
                         if (s.first >= 0) g.teams[s.first].playerIds.add(p.id);
+                        store.nameByMostPlayers(g.teams);
                         store.saveGame(g);
                       },
                     ),
