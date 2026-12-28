@@ -19,6 +19,9 @@
 // is queued, as the app does (run worker/run_ai_jobs.cjs to start it now). Games over two videos can't use --ai.
 // With --finish-draft a sheet may fill in a game that is already there as an AI draft with no plays yet: the game
 // is finished from the sheet and its AI job is cancelled.
+// With --by-hand the sheet needs no baskets either: the game is added as a draft for a scorekeeper to type in the
+// baskets, and no AI job is queued.
+// A side without a "team" is a pickup side named after its shirt: its players' stats count, but no team's record does.
 // Needs NONG9_STATS_LOGIN / NONG9_STATS_PASSWORD (a scorekeeper login) in .env.
 const fs = require('fs');
 const path = require('path');
@@ -31,6 +34,8 @@ const root = path.resolve(__dirname, '../..');
 const argv = process.argv.slice(2);
 const apply = argv.includes('--apply');
 const forAi = argv.includes('--ai');
+const byHand = argv.includes('--by-hand');
+const draft = forAi || byHand; // no baskets yet
 const finishDraft = argv.includes('--finish-draft');
 const code = argv[argv.indexOf('--code') + 1];
 const files = argv.filter((a) => a.endsWith('.json'));
@@ -83,6 +88,9 @@ function build(sheet, players, teams, day, id = crypto.randomUUID()) {
   };
   const at = (b, extra) => local(new Date(momentOf(b, extra)));
   const sides = sheet.sides.map((s) => {
+    if (!s.team) {
+      return { name: s.shirt[0].toUpperCase() + s.shirt.slice(1), colorValue: SHIRTS[s.shirt], playerIds: s.players.map(find) };
+    }
     const team = teams.find((t) => t.name === s.team);
     if (!team) throw new Error(`no team called "${s.team}" in the app`);
     const playerIds = s.players.map(find);
@@ -94,7 +102,7 @@ function build(sheet, players, teams, day, id = crypto.randomUUID()) {
   });
   const events = [];
   const score = {};
-  if (forAi && (sheet.baskets || []).length) throw new Error('--ai is for games without an answer sheet yet');
+  if (draft && (sheet.baskets || []).length) throw new Error('--ai and --by-hand are for games without an answer sheet yet');
   if (forAi && parts.length > 1) throw new Error('the AI works on one video per game');
   for (const b of sheet.baskets || []) {
     const team = sheet.sides.findIndex((s) => s.shirt === b.team);
@@ -111,13 +119,13 @@ function build(sheet, players, teams, day, id = crypto.randomUUID()) {
       events.push({ id: crypto.randomUUID(), gameId: id, team, playerId: passer, type: 'assist', points: 0, linkedId: shot.id, at: at(b, 0.5) });
     }
   }
-  for (const s of forAi ? [] : sheet.sides) {
+  for (const s of draft ? [] : sheet.sides) {
     if ((score[s.shirt] || 0) !== sheet.final_score[s.shirt]) {
       throw new Error(`baskets add up to ${JSON.stringify(score)}, not ${JSON.stringify(sheet.final_score)}`);
     }
   }
   events.sort((a, b) => a.at.localeCompare(b.at));
-  const last = forAi ? null : Math.max(...sheet.baskets.map((b) => momentOf(b)));
+  const last = draft ? null : Math.max(...sheet.baskets.map((b) => momentOf(b)));
   const videos = parts.map((p, i) => {
     const vid = p.url.match(/(?:youtu\.be\/|v=)([A-Za-z0-9_-]{11})/)[1];
     return { id: crypto.randomUUID(), url: `https://youtu.be/${vid}`, videoId: vid, title: p.title || null, anchorMs: anchors[i],
@@ -126,8 +134,8 @@ function build(sheet, players, teams, day, id = crypto.randomUUID()) {
   return {
     id, gameDayId: day.id, number: sheet.number, teams: sides,
     rules: { scoring: 'standard', targetScore: sheet.to || 11, winByTwo: false, minutes: null },
-    status: forAi ? 'draft' : 'finished', createdAt: local(start), startedAt: local(start),
-    endedAt: forAi ? null : local(new Date(sheet.end ? momentOf({ t: sheet.end, part: parts.length }) : last + 2000)),
+    status: draft ? 'draft' : 'finished', createdAt: local(start), startedAt: local(start),
+    endedAt: draft ? null : local(new Date(sheet.end ? momentOf({ t: sheet.end, part: parts.length }) : last + 2000)),
     clockRemainingMs: null, clockStartedAt: null, mvpOverrideId: null,
     videos,
     events,
@@ -155,7 +163,7 @@ function build(sheet, players, teams, day, id = crypto.randomUUID()) {
       if (onDate.length !== 1) throw new Error(`expected one run on ${sheet.date}, found ${onDate.length}`);
       const day = onDate[0];
       const there = games.find((g) => g.gameDayId === day.id && g.number === sheet.number);
-      const fill = finishDraft && !forAi && there?.status === 'draft' && !(there.events || []).length && !there.aiDraft;
+      const fill = finishDraft && !draft && there?.status === 'draft' && !(there.events || []).length && !there.aiDraft;
       if (there && !fill) {
         throw new Error(`the ${sheet.date} run already has a Game ${sheet.number}; nothing was added`);
       }
@@ -165,9 +173,9 @@ function build(sheet, players, teams, day, id = crypto.randomUUID()) {
         batch.delete(doc(db, `${base}/aiJobs/${g.id}`));
       }
       games.push(g);
-      console.log(`${sheet.date} Game ${g.number}${forAi ? ' (AI draft)' : ''}: ${g.teams.map((t, i) => `${t.name} (${sheet.sides[i].shirt})${forAi ? '' : ` ${sheet.final_score[sheet.sides[i].shirt]}`}`).join(' - ')}`);
+      console.log(`${sheet.date} Game ${g.number}${forAi ? ' (AI draft)' : byHand ? ' (draft to type in)' : ''}: ${g.teams.map((t, i) => `${t.name} (${sheet.sides[i].shirt})${draft ? '' : ` ${sheet.final_score[sheet.sides[i].shirt]}`}`).join(' - ')}`);
       g.teams.forEach((t) => {
-        const subs = t.playerIds.filter((p) => !teams.find((x) => x.id === t.teamId).playerIds.includes(p));
+        const subs = !t.teamId ? [] : t.playerIds.filter((p) => !teams.find((x) => x.id === t.teamId).playerIds.includes(p));
         console.log(`  ${t.name}: ${t.playerIds.map((p) => name[p] + (subs.includes(p) ? ' (sub)' : '')).join(', ')}`);
       });
       if (g.videos.length > 1) g.videos.forEach((v, i) => console.log(`  video ${i + 1}: ${v.url} (${v.title}) from ${local(new Date(v.anchorMs)).slice(11, 19)}`));
