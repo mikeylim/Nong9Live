@@ -580,7 +580,6 @@ class _FinalBoard extends StatelessWidget {
           Text(
             [
               ?dayLabel,
-              if (g.startedAt != null) formatTime(g.startedAt!),
               if (g.duration != null) formatDuration(g.duration!),
               g.rules.summary,
             ].join(' · '),
@@ -713,10 +712,11 @@ class _PlayList extends StatelessWidget {
                         playText(e, game, store.player(e.playerId), assist: store.player(assist?.playerId)),
                         style: TextStyle(fontWeight: e.points > 0 ? FontWeight.w700 : FontWeight.w500, fontSize: 14.5),
                       ),
-                      Text(
-                        [formatTime(e.at), if (e.clockMs != null) '${formatClock(e.clockMs!)} left'].join(' · '),
-                        style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                      ),
+                      if (e.clockMs != null)
+                        Text(
+                          '${formatClock(e.clockMs!)} left',
+                          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                        ),
                     ],
                   ),
                 ),

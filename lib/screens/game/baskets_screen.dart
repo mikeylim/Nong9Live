@@ -334,7 +334,7 @@ class _BasketsScreenState extends State<BasketsScreen> {
                     ? '${_yt == null ? 'Tap' : 'Pause the video on a basket and tap'} Add a basket, or paste a list '
                           'like "0:35 Jay 2 (Sam)" to add them all at once.'
                     : '${g.isDraft ? "It isn't in the stats until you finish. " : ''}Tap a basket to fix or delete it.'
-                          '${sinceTipOff ? " Times count from tip-off, because the video isn't synced." : ''}',
+                          '${sinceTipOff ? " Times count from the start of the game, because the video isn't synced." : ''}',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
               ),

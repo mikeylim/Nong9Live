@@ -46,7 +46,7 @@ MVP), and all stats recalculate.
   text, and a play-by-play from the first basket to the last.
 - **Next game:** winner stays, run it back, or new teams.
 - **YouTube:** each game has its own video, in one or more parts. Sync it once
-  at the tip-off and every play becomes a tap-to-jump moment. Filter by player to
+  on any basket and every play becomes a tap-to-jump moment. Filter by player to
   see all of someone's baskets, or press and hold a play to fix its time.
 
 ### Players and stats

@@ -1226,7 +1226,7 @@ class _PlaysSheet extends StatelessWidget {
                     playText(e, g, store.player(e.playerId)),
                     style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
                   ),
-                  subtitle: Text(formatTime(e.at)),
+                  subtitle: g.isFixing ? null : Text(formatTime(e.at)),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

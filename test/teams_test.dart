@@ -153,6 +153,29 @@ void main() {
     expect(stats.standings().map((x) => x.team.name), ['Red', 'Black', 'White']);
   });
 
+  test('a game between mixed sides counts for its players but for no team', () async {
+    await setUpTeams();
+    final day = run();
+    play(day, black, white, winner: black);
+    final before = stats.teamRecord(black).label;
+    final g = store.createGame(
+      gameDayId: day.id,
+      teams: [
+        TeamSide(name: 'White', colorValue: shirtWhite, playerIds: [p['Jay']!.id, p['Danny']!.id, p['Chris']!.id]),
+        TeamSide(name: 'Black', colorValue: shirtBlack, playerIds: [p['Alex']!.id, p['Kim']!.id, p['Sam']!.id]),
+      ],
+      rules: GameRules(),
+    );
+    Scorer(store, g).log(p['Jay']!, EventType.outsideMade);
+    store.finishGame(g);
+
+    expect(stats.teamRecord(black).label, before);
+    expect(stats.teamRecord(red).gp, 0);
+    expect(stats.dayTeams(day.id).firstWhere((r) => r.team?.id == black.id).wins, 1);
+    final jay = stats.gameLog(p['Jay']!.id).first;
+    expect([jay.game.id, jay.line.pts, jay.line.wins], [g.id, 3, 1]);
+  });
+
   test('next up: winner stays, the team that waited longest comes on', () async {
     await setUpTeams();
     final day = run();

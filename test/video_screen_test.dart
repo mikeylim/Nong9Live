@@ -163,4 +163,39 @@ void main() {
     expect(menu, findsNothing);
     expect(find.byIcon(Icons.play_circle_fill_rounded), findsNothing);
   });
+
+  testWidgets('no time of day or tip-off time is shown for a finished game', (tester) async {
+    final clock = find.textContaining(RegExp(r'\d:\d\d\s?[AP]M'));
+    for (final gamePage in [true, false]) {
+      for (final synced in [true, false]) {
+        await open(tester, synced: synced, gamePage: gamePage);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.scrollUntilVisible(
+          find.textContaining('Danny hits a three'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(clock, findsNothing, reason: 'game page: $gamePage, synced: $synced');
+        expect(find.textContaining('Tip-off'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 10));
+      }
+    }
+  });
+
+  testWidgets('syncing lists the baskets by score, not by time of day', (tester) async {
+    await open(tester, synced: false);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: SyncSheet(videoSeconds: 65, games: [game], store: store)),
+      ),
+    );
+    expect(find.text('What happens at 1:05?'), findsOneWidget);
+    expect(find.text('${game.title} tip-off'), findsOneWidget);
+    expect(find.text('Black vs White'), findsOneWidget);
+    expect(find.text('2-0'), findsOneWidget);
+    expect(find.text('2-3'), findsOneWidget);
+    expect(find.textContaining('PM'), findsNothing);
+    await tester.pump(const Duration(seconds: 10));
+  });
 }

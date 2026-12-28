@@ -6,7 +6,6 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../../data/app_store.dart';
-import '../../logic/format.dart';
 import '../../logic/play_text.dart';
 import '../../logic/youtube.dart';
 import '../../models/game.dart';
@@ -127,7 +126,7 @@ class _VideoScreenState extends State<VideoScreen> {
     if (!mounted) return;
     final video = _video!;
     if (!video.isSynced && e.untimed) {
-      toast(context, 'Sync the video first (tip-off or another play), then set this one.');
+      toast(context, 'Sync the video first (on another play or the tip-off), then set this one.');
       return;
     }
     final at = formatVideoTime(t.floor());
@@ -178,7 +177,7 @@ class _VideoScreenState extends State<VideoScreen> {
     final picked = await showModalBottomSheet<DateTime>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => _SyncSheet(videoSeconds: now, games: games, store: _store),
+      builder: (ctx) => SyncSheet(videoSeconds: now, games: games, store: _store),
     );
     if (picked != null) _setAnchor(picked, now);
   }
@@ -340,7 +339,7 @@ class _VideoScreenState extends State<VideoScreen> {
             const Text('🔗 Sync the video to your stats', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
             const SizedBox(height: 4),
             Text(
-              'Scrub the video to a tip-off (or any play you logged), then tap Sync. '
+              'Scrub the video to any basket you logged (or the tip-off), then tap Sync. '
               'After that, every play below jumps straight to its moment.',
               style: TextStyle(color: cs.onSurfaceVariant),
             ),
@@ -378,12 +377,6 @@ class _VideoScreenState extends State<VideoScreen> {
                 ),
               ),
             ),
-            if (g.startedAt != null && video.secondsAt(g.startedAt!) != null)
-              TextButton.icon(
-                onPressed: () => _seek(video.secondsAt(g.startedAt!)!),
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: Text('Tip-off ${formatVideoTime(video.secondsAt(g.startedAt!)!)}'),
-              ),
           ],
         ),
       ),
@@ -421,8 +414,8 @@ class _VideoScreenState extends State<VideoScreen> {
             ),
             title: Text(text, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
             subtitle: Text(
-              '${running[i][0]}-${running[i][1]} · '
-              '${sec == null && video.isSynced ? 'not in the video' : formatTime(e.at)}',
+              '${running[i][0]}-${running[i][1]}'
+              '${sec == null && video.isSynced ? ' · not in the video' : ''}',
             ),
             trailing: sec == null
                 ? null
@@ -455,11 +448,23 @@ class _VideoScreenState extends State<VideoScreen> {
   }
 }
 
-class _SyncSheet extends StatelessWidget {
-  const _SyncSheet({required this.videoSeconds, required this.games, required this.store});
+/// Pick the play the paused video shows, to sync the video on it.
+@visibleForTesting
+class SyncSheet extends StatelessWidget {
+  const SyncSheet({super.key, required this.videoSeconds, required this.games, required this.store});
   final double videoSeconds;
   final List<Game> games;
   final AppStore store;
+
+  /// [g]'s baskets with a known time, each with the score it made.
+  Iterable<(GameEvent, List<int>)> _baskets(Game g) {
+    final events = store.eventsFor(g.id);
+    final running = runningScores(events);
+    return [
+      for (final (i, e) in events.indexed)
+        if (e.points > 0 && !e.untimed) (e, running[i]),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -482,16 +487,16 @@ class _SyncSheet extends StatelessWidget {
                 child: ListTile(
                   leading: const Text('🏀', style: TextStyle(fontSize: 22)),
                   title: Text('${g.title} tip-off', style: const TextStyle(fontWeight: FontWeight.w800)),
-                  subtitle: Text('${g.teams[0].name} vs ${g.teams[1].name} · ${formatTime(g.startedAt!)}'),
+                  subtitle: Text('${g.teams[0].name} vs ${g.teams[1].name}'),
                   onTap: () => Navigator.pop(context, g.startedAt),
                 ),
               ),
-              for (final e in store.eventsFor(g.id).where((e) => e.points > 0 && !e.untimed).take(6))
+              for (final (e, score) in _baskets(g).take(6))
                 ListTile(
                   dense: true,
                   contentPadding: const EdgeInsets.only(left: 32, right: 8),
                   title: Text(playText(e, g, store.player(e.playerId))),
-                  subtitle: Text(formatTime(e.at)),
+                  subtitle: Text('${score[0]}-${score[1]}'),
                   onTap: () => Navigator.pop(context, e.at),
                 ),
               const SizedBox(height: 6),
