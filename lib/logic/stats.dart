@@ -196,6 +196,9 @@ class TeamRecord {
   int get gp => games.length;
   int get diff => pointsFor - pointsAgainst;
   double get winPct => wins + losses == 0 ? 0 : wins / (wins + losses);
+
+  /// Null until it has won or lost a game.
+  double? get winRate => wins + losses == 0 ? null : winPct;
   String get label => ties > 0 ? '$wins–$losses–$ties' : '$wins–$losses';
 }
 

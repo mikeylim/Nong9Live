@@ -106,9 +106,11 @@ void swapShirts(TeamSide a, TeamSide b) {
 }
 
 /// A side's name without a leading "Team ": "Team Danny" -> "Danny".
-String sideShortName(TeamSide side) {
-  final short = side.name.replaceFirst(RegExp(r'^team\s+', caseSensitive: false), '').trim();
-  return short.isEmpty ? side.name : short;
+String sideShortName(TeamSide side) => teamShortName(side.name);
+
+String teamShortName(String name) {
+  final short = name.replaceFirst(RegExp(r'^team\s+', caseSensitive: false), '').trim();
+  return short.isEmpty ? name : short;
 }
 
 /// The letter on a side's button: its shirt ("W", "B") when it plays in a

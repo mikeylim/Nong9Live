@@ -8,6 +8,7 @@ import 'package:nong9live/models/game_event.dart';
 import 'package:nong9live/models/player.dart';
 import 'package:nong9live/models/team.dart';
 import 'package:nong9live/screens/players/players_screen.dart';
+import 'package:nong9live/screens/runs/runs_screen.dart';
 import 'package:nong9live/screens/stats/stats_screen.dart';
 import 'package:provider/provider.dart';
 
@@ -151,8 +152,23 @@ void main() {
     await tester.tap(find.text('Teams'));
     await tester.pumpAndSettle();
     expect(find.text('GP'), findsOneWidget);
+    expect(find.text('WIN%'), findsOneWidget);
+    expect([for (final rate in ['100%', '0%', '(100%)', '(0%)']) find.text(rate).evaluate().length], [1, 1, 1, 1]);
+    // The cards below the table are in its order: best win rate first.
+    expect(tester.getTopLeft(find.text('(100%)')).dy, lessThan(tester.getTopLeft(find.text('(0%)')).dy));
     final r = StatsEngine(store).standings();
     expect([for (final x in r) (x.team.name, x.gp, x.wins, x.losses)], [('Dark', 3, 3, 0), ('Light', 3, 0, 3)]);
+  });
+
+  testWidgets('the Runs tab highlights total points and total assists', (tester) async {
+    await open(tester, const Scaffold(body: RunsScreen()));
+    expect(find.text('SCORING LEADER'), findsOneWidget);
+    expect(find.text('12 points'), findsOneWidget); // Di: 4 in each of 3 games
+    await tester.drag(find.text('SCORING LEADER'), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('6 assists'), findsOneWidget); // Cy: 2 in each of 3 games
+    expect(find.textContaining('PPG'), findsNothing);
+    expect(find.textContaining('APG'), findsNothing);
   });
 
   testWidgets('leaderboards: totals first, then averages, and nothing the crew does not record', (tester) async {

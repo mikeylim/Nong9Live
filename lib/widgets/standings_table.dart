@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../logic/format.dart';
 import '../theme/app_theme.dart';
 import 'common.dart';
 
@@ -12,25 +13,30 @@ class StandingsRow {
     required this.wins,
     required this.losses,
     required this.diff,
+    this.winRate,
     this.onTap,
   });
   final String name;
   final Color color;
   final int gp, wins, losses, diff;
+
+  /// Shown when the table has a WIN% column.
+  final double? winRate;
   final VoidCallback? onTap;
 }
 
-/// Teams in the order given: games played, wins, losses and point difference.
+/// Teams in the order given: games played, wins, losses, win rate (if asked for) and point difference.
 class StandingsTable extends StatelessWidget {
-  const StandingsTable({super.key, required this.rows});
+  const StandingsTable({super.key, required this.rows, this.showWinRate = false});
   final List<StandingsRow> rows;
+  final bool showWinRate;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     TextStyle head = TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: cs.onSurfaceVariant);
-    Widget cell(String s, {TextStyle? style}) => SizedBox(
-      width: 36,
+    Widget cell(String s, {TextStyle? style, double? width}) => SizedBox(
+      width: width ?? (showWinRate ? 30 : 36),
       child: Text(s, textAlign: TextAlign.right, style: style),
     );
     return Card(
@@ -47,7 +53,8 @@ class StandingsTable extends StatelessWidget {
                   cell('GP', style: head),
                   cell('W', style: head),
                   cell('L', style: head),
-                  cell('+/-', style: head),
+                  if (showWinRate) cell('WIN%', style: head, width: 46),
+                  cell('+/-', style: head, width: 38),
                 ],
               ),
             ),
@@ -78,8 +85,11 @@ class StandingsTable extends StatelessWidget {
                       cell('${r.gp}'),
                       cell('${r.wins}', style: const TextStyle(fontWeight: FontWeight.w800)),
                       cell('${r.losses}'),
+                      if (showWinRate)
+                        cell(formatWinRate(r.winRate), width: 46, style: const TextStyle(fontWeight: FontWeight.w800)),
                       cell(
                         r.diff > 0 ? '+${r.diff}' : '${r.diff}',
+                        width: 38,
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           color: r.diff > 0

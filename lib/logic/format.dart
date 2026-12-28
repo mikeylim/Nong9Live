@@ -18,6 +18,9 @@ double kgToLb(double kg) => kg * 2.20462;
 
 String formatPct(double? v) => v == null ? '—' : '${(v * 100).toStringAsFixed(1)}%';
 
+/// A win rate in whole percent, as it's shown next to a record.
+String formatWinRate(double? v) => v == null ? '—' : '${(v * 100).round()}%';
+
 String formatAvg(double v) => v.toStringAsFixed(1);
 
 /// 1st, 2nd, 3rd, 4th, 11th, 21st...

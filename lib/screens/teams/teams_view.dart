@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/app_store.dart';
+import '../../logic/format.dart';
 import '../../logic/stats.dart';
+import '../../models/game.dart';
 import '../../models/player.dart';
 import '../../models/team.dart';
 import '../../theme/app_theme.dart';
@@ -45,7 +47,6 @@ class TeamsView extends StatelessWidget {
       );
     }
     final standings = stats.standings();
-    final records = {for (final r in standings) r.team.id: r};
     final free = store.players.where((p) => store.teamOf(p.id) == null).toList();
 
     return ListView(
@@ -54,15 +55,17 @@ class TeamsView extends StatelessWidget {
         if (standings.any((r) => r.gp > 0)) ...[
           const SectionHeader('Standings', padding: EdgeInsets.fromLTRB(4, 8, 0, 6)),
           StandingsTable(
+            showWinRate: true,
             rows: [
               for (final r in standings)
                 StandingsRow(
-                  name: r.team.name,
+                  name: teamShortName(r.team.name), // the column says TEAM already
                   color: r.team.color,
                   gp: r.gp,
                   wins: r.wins,
                   losses: r.losses,
                   diff: r.diff,
+                  winRate: r.winRate,
                   onTap: () => openTeam(context, r.team),
                 ),
             ],
@@ -77,7 +80,7 @@ class TeamsView extends StatelessWidget {
           ),
         ],
         if (teams.isNotEmpty) SectionHeader('Teams · ${teams.length}', padding: const EdgeInsets.fromLTRB(4, 16, 0, 6)),
-        for (final t in teams) _TeamCard(team: t, record: records[t.id]),
+        for (final r in standings) _TeamCard(record: r),
         if (teams.isNotEmpty && free.isNotEmpty) ...[
           SectionHeader('No team · ${free.length}', padding: const EdgeInsets.fromLTRB(4, 16, 0, 6)),
           Card(
@@ -183,16 +186,15 @@ String formatMonthYear(DateTime d) {
 }
 
 class _TeamCard extends StatelessWidget {
-  const _TeamCard({required this.team, this.record});
-  final Team team;
-  final TeamRecord? record;
+  const _TeamCard({required this.record});
+  final TeamRecord record;
 
   @override
   Widget build(BuildContext context) {
     final store = context.read<AppStore>();
     final cs = Theme.of(context).colorScheme;
+    final team = record.team;
     final players = team.playerIds.map(store.player).whereType<Player>().toList();
-    final r = record;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       clipBehavior: Clip.antiAlias,
@@ -219,7 +221,17 @@ class _TeamCard extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ),
-                    if (r != null && r.gp > 0) Text(r.label, style: scoreStyle(22, weight: FontWeight.w800)),
+                    if (record.gp > 0) ...[
+                      const SizedBox(width: 8),
+                      Text(record.label, style: scoreStyle(22, weight: FontWeight.w800)),
+                    ],
+                    if (record.winRate case final rate?) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        '(${formatWinRate(rate)})',
+                        style: scoreStyle(18, color: cs.onSurfaceVariant, weight: FontWeight.w700),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 8),

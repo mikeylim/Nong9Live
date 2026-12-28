@@ -17,7 +17,7 @@ an AI draft the stats from the game's YouTube video.
   number of games. Each run shows its scores, a team results table, day leaders
   (sort by W-L, PTS or AST) and the Day MVP.
 - **Set teams:** make your teams once, with a name, color and players. They get
-  standings (GP, W, L, +/-), a team page with every game by date, and can be
+  standings (GP, W, L, WIN%, +/-), a team page with every game by date, and can be
   retired when a new season starts.
 - **Game setup:** tap two teams for the matchup and only the players who are
   there get filled in. It suggests who's up next: the winner stays and the team

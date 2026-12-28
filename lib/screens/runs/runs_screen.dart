@@ -444,14 +444,14 @@ class _Highlights extends StatelessWidget {
         );
       }
     }
-    final scorers = stats.leaders(StatCategory.points);
+    final scorers = stats.leaders(StatCategory.totalPoints).where((r) => r.value > 0);
     if (scorers.isNotEmpty) {
       cards.add(
         _HighlightCard(
           emoji: '🏀',
           label: 'Scoring leader',
           player: scorers.first.player,
-          value: '${formatAvg(scorers.first.value)} PPG',
+          value: '${scorers.first.line.pts} point${scorers.first.line.pts == 1 ? '' : 's'}',
         ),
       );
     }
@@ -470,14 +470,14 @@ class _Highlights extends StatelessWidget {
     if (hot != null) {
       cards.add(_HighlightCard(emoji: '🔥', label: 'On fire', player: hot, value: '$hotN straight wins'));
     }
-    final dimes = stats.leaders(StatCategory.assists);
+    final dimes = stats.leaders(StatCategory.totalAssists).where((r) => r.value > 0);
     if (dimes.isNotEmpty) {
       cards.add(
         _HighlightCard(
           emoji: '🎯',
           label: 'Dime dropper',
           player: dimes.first.player,
-          value: '${formatAvg(dimes.first.value)} APG',
+          value: '${dimes.first.line.ast} assist${dimes.first.line.ast == 1 ? '' : 's'}',
         ),
       );
     }
@@ -553,6 +553,8 @@ class _HighlightCard extends StatelessWidget {
                 ),
                 Text(
                   value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: AppColors.orange, fontWeight: FontWeight.w700, fontSize: 13),
                 ),
               ],
