@@ -171,7 +171,8 @@ void main() {
 
     expect(stats.teamRecord(black).label, before);
     expect(stats.teamRecord(red).gp, 0);
-    expect(stats.dayTeams(day.id).firstWhere((r) => r.team?.id == black.id).wins, 1);
+    // The two set teams' game only: no rows for the made-up sides.
+    expect([for (final r in stats.dayTeams(day.id)) (r.team?.id, r.gp)], [(black.id, 1), (white.id, 1)]);
     final jay = stats.gameLog(p['Jay']!.id).first;
     expect([jay.game.id, jay.line.pts, jay.line.wins], [g.id, 3, 1]);
   });

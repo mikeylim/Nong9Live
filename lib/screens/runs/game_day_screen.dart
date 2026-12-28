@@ -66,6 +66,7 @@ class GameDayScreen extends StatelessWidget {
     final attendees = day.attendeeIds.map(store.player).whereType<Player>().toList();
     final cs = Theme.of(context).colorScheme;
     final hasFinished = games.any((g) => g.isFinished);
+    final teamResults = stats.dayTeams(day.id);
     final checkins = maybeSession(context)?.checkins;
 
     return Scaffold(
@@ -155,11 +156,11 @@ class GameDayScreen extends StatelessWidget {
             const SizedBox(height: 10),
             CheckinTile(dayId: day.id, attendees: attendees.length, service: checkins),
           ],
-          if (hasFinished) ...[
+          if (teamResults.isNotEmpty) ...[
             const SectionHeader('Team results', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
             StandingsTable(
               rows: [
-                for (final r in stats.dayTeams(day.id))
+                for (final r in teamResults)
                   StandingsRow(
                     name: r.name,
                     color: r.color,

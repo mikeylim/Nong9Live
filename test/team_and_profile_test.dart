@@ -130,13 +130,18 @@ void main() {
       );
     });
 
-    test('sides made up for one game still show, by name', () {
+    testWidgets('sides made up for one game are not teams, so they are left out', (tester) async {
       final g = store.allGames.firstWhere((g) => g.gameDayId == dec8.id);
-      for (final s in g.teams) {
-        s.teamId = null;
-      }
+      g.teams[0].teamId = null;
       store.saveGame(g);
-      expect([for (final r in stats.dayTeams(dec8.id)) (r.name, r.team, r.wins)], [('Light', null, 1), ('Dark', null, 0)]);
+      expect(stats.dayTeams(dec8.id).map((r) => r.name), [g.teams[1].name]);
+
+      g.teams[1].teamId = null;
+      store.saveGame(g);
+      expect(stats.dayTeams(dec8.id), isEmpty);
+      await open(tester, GameDayScreen(dayId: dec8.id));
+      expect(find.text('TEAM RESULTS'), findsNothing);
+      expect(find.text('GAMES'), findsOneWidget);
     });
 
     testWidgets('are on the game day page', (tester) async {

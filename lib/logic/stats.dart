@@ -175,7 +175,7 @@ class DayTeamResult {
   final String name;
   final Color color;
 
-  /// The set team, or null for sides made up just for a game ("Black").
+  /// Null while the team itself hasn't reached this device.
   final Team? team;
   int wins = 0, losses = 0, ties = 0, diff = 0;
   int get gp => wins + losses + ties;
@@ -700,14 +700,16 @@ class StatsEngine {
   }
 
   /// How each team did on one game day (finished games only), most wins first.
+  /// Sides made up just for a game ("Black") aren't teams, so they're left out.
   List<DayTeamResult> dayTeams(String dayId) {
     final out = <String, DayTeamResult>{};
     for (final g in store.gamesFor(dayId).where((g) => g.isFinished)) {
       final box = boxScore(g);
       for (var t = 0; t < 2; t++) {
-        final side = g.teams[t];
-        final team = store.team(side.teamId);
-        final r = out[team?.id ?? 'side:${side.name}'] ??= DayTeamResult(
+        final side = g.teams[t], id = side.teamId;
+        if (id == null) continue;
+        final team = store.team(id);
+        final r = out[id] ??= DayTeamResult(
           name: team?.name ?? side.name,
           color: team?.color ?? side.color,
           team: team,
