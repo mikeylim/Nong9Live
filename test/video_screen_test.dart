@@ -4,11 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nong9live/data/app_store.dart';
 import 'package:nong9live/logic/stats.dart';
+import 'package:nong9live/models/ai_draft.dart';
 import 'package:nong9live/models/game.dart';
 import 'package:nong9live/models/game_day.dart';
 import 'package:nong9live/models/game_event.dart';
+import 'package:nong9live/screens/game/baskets_screen.dart';
 import 'package:nong9live/screens/game/game_summary_screen.dart';
 import 'package:nong9live/screens/video/video_screen.dart';
+import 'package:nong9live/screens/video/video_widgets.dart';
 import 'package:nong9live/theme/app_theme.dart';
 import 'package:provider/provider.dart';
 // ignore: depend_on_referenced_packages
@@ -113,7 +116,13 @@ void main() {
     await tester.pump();
   }
 
-  final menu = find.byType(PopupMenuButton<String>);
+  final menu = find.byType(PopupMenuButton<VoidCallback>);
+
+  Future<void> openMenu(WidgetTester tester) async {
+    await tester.tap(menu);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
 
   testWidgets('a synced video goes straight to its plays, with Re-sync in the menu', (tester) async {
     await open(tester, synced: true);
@@ -121,10 +130,69 @@ void main() {
     expect(find.text('Sync now'), findsNothing);
     expect(find.byIcon(Icons.play_circle_fill_rounded), findsNWidgets(2));
     expect(find.textContaining('press and hold the play'), findsOneWidget);
-    await tester.tap(menu);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    final width = tester.getSize(find.byType(VideoScreen)).width;
+    expect(tester.getSize(find.byType(GameVideoPlayer)), Size(width, width * 9 / 16));
+    await openMenu(tester);
     expect(find.text('Re-sync video'), findsOneWidget);
+  });
+
+  testWidgets('the menu opens the baskets, and a fix shows with the video', (tester) async {
+    await open(tester, synced: true);
+    await openMenu(tester);
+    await tester.tap(find.text('Edit baskets & times'));
+    // The player never answers here, so the baskets open once it's given up on.
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(find.byType(BasketsScreen), findsOneWidget);
+    expect(find.text('Baskets · ${game.title}'), findsOneWidget);
+    expect(find.text('Jay · 2 pts'), findsOneWidget);
+
+    store.removeEvent(store.eventsFor(game.id).firstWhere((e) => e.type == EventType.insideMade));
+    await tester.pump();
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(BasketsScreen), findsNothing);
+    expect(find.textContaining('Jay scores inside'), findsNothing);
+    expect(find.textContaining('Danny hits a three'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('the menu opens the teams', (tester) async {
+    await open(tester, synced: true);
+    await openMenu(tester);
+    await tester.tap(find.text('Edit teams & shirts'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Teams & shirts'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('baskets are fixed here only when they are not being scored or checked elsewhere', (tester) async {
+    Future<void> check(void Function() change, {required bool baskets, required bool teams}) async {
+      await open(tester, synced: true);
+      change();
+      store.saveGame(game);
+      await tester.pump(const Duration(seconds: 1));
+      await openMenu(tester);
+      expect(find.text('Edit baskets & times'), baskets ? findsOneWidget : findsNothing);
+      expect(find.text('Edit teams & shirts'), teams ? findsOneWidget : findsNothing);
+      expect(find.text('Re-sync video'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+    }
+
+    await check(() => game.status = GameStatus.live, baskets: false, teams: false);
+    // Being typed in by hand.
+    await check(() => game.status = GameStatus.draft, baskets: true, teams: true);
+    await check(() {
+      game
+        ..status = GameStatus.draft
+        ..aiDraft = AiDraft(videoId: 'v');
+    }, baskets: false, teams: true);
   });
 
   testWidgets('plays run from first to last, on the game page and with the video', (tester) async {
@@ -160,8 +228,10 @@ void main() {
   testWidgets('a video that is not synced still says how', (tester) async {
     await open(tester, synced: false);
     expect(find.text('Sync now'), findsOneWidget);
-    expect(menu, findsNothing);
     expect(find.byIcon(Icons.play_circle_fill_rounded), findsNothing);
+    await openMenu(tester);
+    expect(find.text('Edit baskets & times'), findsOneWidget);
+    expect(find.text('Re-sync video'), findsNothing);
   });
 
   testWidgets('no time of day or tip-off time is shown for a finished game', (tester) async {

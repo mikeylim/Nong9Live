@@ -14,6 +14,9 @@ import '../../models/game_event.dart';
 import '../../models/player.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../game/baskets_screen.dart';
+import '../review/edit_teams.dart';
+import 'video_widgets.dart';
 
 /// Watches a game's YouTube recording (or an older run-level one). Once
 /// synced, every logged play becomes a jump-to moment in the video.
@@ -182,6 +185,38 @@ class _VideoScreenState extends State<VideoScreen> {
     if (picked != null) _setAnchor(picked, now);
   }
 
+  /// The one game on screen. Null while a run-level video shows several.
+  Game? _gameOnScreen(List<Game> games) =>
+      games.length == 1 ? games.first : games.where((g) => g.id == _gameFilter).firstOrNull;
+
+  /// A finished game, or one already being typed in. An AI draft has its own review.
+  bool _canEditBaskets(Game g) =>
+      g.isFinished || (g.isDraft && g.aiDraft == null && _store.eventsFor(g.id).isNotEmpty);
+
+  /// Opens the game's baskets with the video where it is paused here.
+  Future<void> _editBaskets(Game g) async {
+    double? at;
+    try {
+      const wait = Duration(seconds: 2);
+      await _yt.pauseVideo().timeout(wait);
+      at = await _yt.currentTime.timeout(wait);
+    } catch (_) {
+      // The video can't load: the baskets can still be fixed without it.
+    }
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BasketsScreen(gameId: g.id, videoLinkId: widget.videoLinkId, startSeconds: at),
+      ),
+    );
+  }
+
+  Future<void> _editTeams(Game g) async {
+    unawaited(_yt.pauseVideo());
+    await editTeamsAndShirts(context, _store, g);
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.watch<AppStore>();
@@ -191,6 +226,14 @@ class _VideoScreenState extends State<VideoScreen> {
     final games = _gamesShown(store);
     final siblings = _siblings;
     final owner = _owner;
+    final game = _gameOnScreen(games);
+    final menu = <PopupMenuEntry<VoidCallback>>[
+      if (game != null && _canEditBaskets(game))
+        PopupMenuItem(value: () => _editBaskets(game), child: const Text('Edit baskets & times')),
+      if (game != null && !game.isLive)
+        PopupMenuItem(value: () => _editTeams(game), child: const Text('Edit teams & shirts')),
+      if (video.isSynced) PopupMenuItem(value: _sync, child: const Text('Re-sync video')),
+    ];
     final cs = Theme.of(context).colorScheme;
     final players = {for (final g in games) ...g.allPlayerIds}.map(store.player).whereType<Player>().toList()
       ..sort((a, b) => a.displayName.compareTo(b.displayName));
@@ -210,16 +253,13 @@ class _VideoScreenState extends State<VideoScreen> {
               );
             },
           ),
-          if (video.isSynced && store.canEdit)
-            PopupMenuButton<String>(
-              onSelected: (_) => _sync(),
-              itemBuilder: (_) => const [PopupMenuItem(value: 'sync', child: Text('Re-sync video'))],
-            ),
+          if (store.canEdit && menu.isNotEmpty)
+            PopupMenuButton<VoidCallback>(onSelected: (go) => go(), itemBuilder: (_) => menu),
         ],
       ),
       body: Column(
         children: [
-          YoutubePlayer(controller: _yt, aspectRatio: 16 / 9),
+          GameVideoPlayer(controller: _yt),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),

@@ -22,8 +22,19 @@ import 'paste_baskets_sheet.dart';
 /// video on a basket and add it, or paste a whole list. On a finished game
 /// it fixes what's there. Every change is saved right away.
 class BasketsScreen extends StatefulWidget {
-  const BasketsScreen({super.key, required this.gameId, this.showVideo = true});
+  const BasketsScreen({
+    super.key,
+    required this.gameId,
+    this.videoLinkId,
+    this.startSeconds,
+    this.showVideo = true,
+  });
   final String gameId;
+
+  /// The video to open and how far into it, to carry on from where it was
+  /// being watched. The first one from its start by default.
+  final String? videoLinkId;
+  final double? startSeconds;
 
   /// Off in widget tests (the YouTube player needs a real web view).
   final bool showVideo;
@@ -38,6 +49,9 @@ class _BasketsScreenState extends State<BasketsScreen> {
 
   /// The video that's playing; new baskets get their time from it.
   String? _partId;
+
+  /// Where the video opened. It says 0:00 until it's played, so this stands in.
+  double? _openedAt;
 
   /// Seconds of lead-in before a basket, to see it develop.
   static const _leadIn = 5;
@@ -54,8 +68,11 @@ class _BasketsScreenState extends State<BasketsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) BasketLog(_store, g).lineUpVideo();
     });
-    final v = BasketLog(_store, g).parts.firstOrNull ?? g.videos.firstOrNull;
-    if (v != null) _open(v);
+    final parts = BasketLog(_store, g).parts;
+    final videos = parts.isEmpty ? g.videos : parts;
+    final asked = videos.where((v) => v.id == widget.videoLinkId).firstOrNull;
+    final v = asked ?? videos.firstOrNull;
+    if (v != null) _open(v, at: asked == null ? null : widget.startSeconds);
   }
 
   @override
@@ -65,8 +82,9 @@ class _BasketsScreenState extends State<BasketsScreen> {
     super.dispose();
   }
 
-  void _open(VideoLink v) {
+  void _open(VideoLink v, {double? at}) {
     _partId = v.id;
+    _openedAt = at;
     if (!widget.showVideo) return;
     if (_yt case final yt?) {
       yt.cueVideoById(videoId: v.videoId);
@@ -75,6 +93,7 @@ class _BasketsScreenState extends State<BasketsScreen> {
     final yt = _yt = YoutubePlayerController.fromVideoId(
       videoId: v.videoId,
       autoPlay: false,
+      startSeconds: at,
       params: const YoutubePlayerParams(showFullscreenButton: true, strictRelatedVideos: true),
     );
     _player = yt.listen(_learnLength);
@@ -112,7 +131,8 @@ class _BasketsScreenState extends State<BasketsScreen> {
       const wait = Duration(seconds: 2);
       await yt.pauseVideo().timeout(wait);
       final at = await yt.currentTime.timeout(wait);
-      return at > 0 ? at : null;
+      if (at > 0) return at;
+      return (_openedAt ?? 0) > 0 ? _openedAt : null;
     } catch (_) {
       return null;
     }
@@ -217,7 +237,7 @@ class _BasketsScreenState extends State<BasketsScreen> {
       ),
       body: Column(
         children: [
-          if (_yt != null) YoutubePlayer(controller: _yt!, aspectRatio: 16 / 9),
+          if (_yt != null) GameVideoPlayer(controller: _yt!),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),

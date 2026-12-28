@@ -21,6 +21,7 @@ import '../../widgets/basket_editor.dart';
 import '../../widgets/common.dart';
 import '../../widgets/moment_picture.dart';
 import '../game/game_summary_screen.dart';
+import '../video/video_widgets.dart';
 import 'edit_teams.dart';
 
 /// Check an AI draft against the video: every basket the AI logged gets a
@@ -301,7 +302,7 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
       ),
       body: Column(
         children: [
-          if (_yt != null) YoutubePlayer(key: _videoKey, controller: _yt!, aspectRatio: 16 / 9),
+          if (_yt != null) GameVideoPlayer(key: _videoKey, controller: _yt!),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),

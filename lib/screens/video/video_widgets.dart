@@ -1,12 +1,33 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../../data/app_store.dart' show newId;
 import '../../logic/youtube.dart';
 import '../../models/video_link.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+
+/// The YouTube player. In a browser it takes every tap on its spot, even one
+/// meant for a menu or sheet in front of it, so it's shielded while one is open.
+class GameVideoPlayer extends StatelessWidget {
+  const GameVideoPlayer({super.key, required this.controller});
+  final YoutubePlayerController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final covered = !(ModalRoute.isCurrentOf(context) ?? true);
+    return Stack(
+      children: [
+        YoutubePlayer(controller: controller, aspectRatio: 16 / 9),
+        if (kIsWeb && covered) Positioned.fill(child: PointerInterceptor(child: const SizedBox.expand())),
+      ],
+    );
+  }
+}
 
 /// Asks for a YouTube link (prefilled from the clipboard). Null if cancelled.
 Future<VideoLink?> promptVideoLink(BuildContext context, {String titleHint = 'Title (optional)'}) async {
