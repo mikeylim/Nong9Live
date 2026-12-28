@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/app_store.dart';
 import '../logic/basket_log.dart';
@@ -75,34 +76,81 @@ class _BasketEditor extends StatefulWidget {
 
 class _BasketEditorState extends State<_BasketEditor> {
   late BasketEdit e = widget.start.copy();
-  late final _time = TextEditingController(text: _format(e.sec));
-  final _timeFocus = FocusNode();
-  bool _badTime = false;
+  // Minutes and seconds have a box each: number keyboards often have no colon.
+  final _min = TextEditingController();
+  final _sec = TextEditingController();
+  final _minFocus = FocusNode();
+  final _secFocus = FocusNode();
+  String _minBefore = '';
   String? _added;
 
   static String _format(double? sec) => sec == null ? '' : formatVideoTime(sec.floor());
 
   @override
+  void initState() {
+    super.initState();
+    _showTime(e.sec?.floor());
+  }
+
+  @override
   void dispose() {
-    _time.dispose();
-    _timeFocus.dispose();
+    _min.dispose();
+    _sec.dispose();
+    _minFocus.dispose();
+    _secFocus.dispose();
     super.dispose();
   }
 
-  void _typedTime(String text) => setState(() {
-    final sec = parseVideoTime(text);
-    _badTime = text.trim().isNotEmpty && sec == null;
-    e.sec = sec?.toDouble();
+  void _showTime(int? sec) {
+    _min.text = _minBefore = sec == null ? '' : '${sec ~/ 60}';
+    _sec.text = sec == null ? '' : '${sec % 60}'.padLeft(2, '0');
+  }
+
+  /// Goes to a box with what's in it selected, so typing replaces it.
+  void _goTo(TextEditingController box, FocusNode focus) {
+    focus.requestFocus();
+    box.selection = TextSelection(baseOffset: 0, extentOffset: box.text.length);
+  }
+
+  void _typedMinutes(String text) {
+    var next = false;
+    if (text.contains(':')) {
+      // Typed or pasted as "5:12" on a keyboard that has a colon.
+      final whole = parseVideoTime(text);
+      whole != null ? _showTime(whole) : _min.text = text.split(':').first;
+      next = true;
+    } else {
+      next = !_minBefore.startsWith(text) && _minutesDone(text); // not while deleting
+    }
+    _minBefore = _min.text;
+    _typedTime();
+    if (next) _goTo(_sec, _secFocus);
+  }
+
+  /// Whether another digit can't follow: "5" is all of it in an 8-minute video.
+  bool _minutesDone(String text) {
+    final length = widget.videoLength;
+    final min = int.parse(text);
+    return min == 0 || text.length > 2 || (length == null ? text.length == 2 : min * 10 * 60 > length);
+  }
+
+  void _typedTime() => setState(() {
+    final min = int.tryParse(_min.text), sec = int.tryParse(_sec.text);
+    e.sec = sec == null || sec > 59 ? null : (min ?? 0) * 60.0 + sec;
   });
 
   String? get _timeError {
-    if (_badTime) return 'Like 5:12';
     final length = widget.videoLength;
-    if (length != null && e.sec != null && e.sec! > length + 1) return 'Video is ${formatVideoTime(length)}';
+    if ((int.tryParse(_sec.text) ?? 0) > 59) return 'Seconds only go up to 59.';
+    final at = e.sec ?? (int.tryParse(_min.text) ?? 0) * 60;
+    if (length != null && at > length + 1) return 'The video is only ${formatVideoTime(length)} long.';
     return null;
   }
 
-  bool get _ready => e.team != null && _timeError == null && (e.sec != null || !widget.timeRequired);
+  bool get _needsSeconds => _min.text.isNotEmpty && _sec.text.isEmpty;
+
+  bool get _ready =>
+      e.team != null && _timeError == null && !_needsSeconds && (e.sec != null || !widget.timeRequired);
 
   void _pick(int team, String? playerId) => setState(() {
     if (e.team != team || e.assistId == playerId) e.assistId = null;
@@ -117,9 +165,9 @@ class _BasketEditorState extends State<_BasketEditor> {
     setState(() {
       _added = 'Added: $who, ${widget.game.rules.pointsFor(e.type)}${e.sec == null ? '' : ' at ${_format(e.sec)}'}';
       e = BasketEdit();
-      _time.clear();
+      _showTime(null);
     });
-    _timeFocus.requestFocus();
+    _minFocus.requestFocus();
   }
 
   @override
@@ -136,6 +184,24 @@ class _BasketEditorState extends State<_BasketEditor> {
       ),
     );
     Widget chips(List<Widget> children) => Wrap(spacing: 6, runSpacing: 6, children: children);
+    Widget timeBox(String name, TextEditingController box, FocusNode focus) => SizedBox(
+      width: 76,
+      child: TextField(
+        controller: box,
+        focusNode: focus,
+        keyboardType: TextInputType.number,
+        textAlign: TextAlign.center,
+        textInputAction: box == _min ? TextInputAction.next : TextInputAction.done,
+        inputFormatters: box == _min
+            ? [FilteringTextInputFormatter.allow(RegExp('[0-9:]')), LengthLimitingTextInputFormatter(7)]
+            : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)],
+        decoration: InputDecoration(labelText: name, floatingLabelAlignment: FloatingLabelAlignment.center),
+        onTap: () => _goTo(box, focus),
+        onChanged: box == _min ? _typedMinutes : (_) => _typedTime(),
+        onEditingComplete: box == _min ? () => _goTo(_sec, _secFocus) : null,
+      ),
+    );
+    final timeNote = _timeError ?? (_needsSeconds ? 'Now the seconds.' : null);
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
@@ -148,36 +214,37 @@ class _BasketEditorState extends State<_BasketEditor> {
                 widget.timeRequired ? 'Time' : 'Time (blank if you don\'t know)',
                 style: TextStyle(fontWeight: FontWeight.w800, color: cs.onSurfaceVariant),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 12),
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    width: 132,
-                    child: TextField(
-                      controller: _time,
-                      focusNode: _timeFocus,
-                      keyboardType: TextInputType.datetime,
-                      decoration: InputDecoration(hintText: '0:35', errorText: _timeError),
-                      onChanged: _typedTime,
-                    ),
+                  timeBox('Min', _min, _minFocus),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(':', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                   ),
+                  timeBox('Sec', _sec, _secFocus),
                   const SizedBox(width: 8),
                   if (paused != null && paused.floor() != e.sec?.floor())
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
+                    Flexible(
                       child: TextButton.icon(
                         icon: const Icon(Icons.pause_circle_outline_rounded),
                         label: Text('Use ${_format(paused)}'),
                         onPressed: () => setState(() {
-                          _time.text = _format(paused);
-                          _badTime = false;
+                          _showTime(paused.floor());
                           e.sec = paused;
                         }),
                       ),
                     ),
                 ],
               ),
+              if (timeNote != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    timeNote,
+                    style: TextStyle(fontSize: 13, color: _timeError == null ? cs.onSurfaceVariant : cs.error),
+                  ),
+                ),
               if (_added != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),

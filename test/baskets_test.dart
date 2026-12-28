@@ -14,6 +14,7 @@ import 'package:nong9live/models/player.dart';
 import 'package:nong9live/screens/game/baskets_screen.dart';
 import 'package:nong9live/screens/game/game_summary_screen.dart';
 import 'package:nong9live/screens/game/team_builder_screen.dart';
+import 'package:nong9live/widgets/basket_editor.dart';
 import 'package:provider/provider.dart';
 
 import 'helpers.dart';
@@ -301,7 +302,12 @@ Final: Black 7 - White 3
       await tester.pumpAndSettle();
       expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Add & next')).enabled, isFalse);
 
-      await tester.enterText(find.byType(TextField), '0:35');
+      final min = find.widgetWithText(TextField, 'Min'), sec = find.widgetWithText(TextField, 'Sec');
+      String typed(Finder box) => tester.widget<TextField>(box).controller!.text;
+      await tester.enterText(min, '0');
+      await tester.pump();
+      expect(tester.widget<TextField>(sec).focusNode!.hasFocus, isTrue, reason: 'no other minute starts with 0');
+      await tester.enterText(sec, '35');
       await tester.tap(find.widgetWithText(ChoiceChip, 'Jay').first);
       await tester.pump();
       await tester.tap(find.widgetWithText(ChoiceChip, 'Danny').last);
@@ -310,12 +316,22 @@ Final: Black 7 - White 3
       await tester.pumpAndSettle();
       expect(find.text('✓ Added: Jay, 2 at 0:35'), findsOneWidget);
 
-      await tester.enterText(find.byType(TextField), '1:99');
+      bool canAdd() => tester.widget<TextButton>(find.widgetWithText(TextButton, 'Add & next')).enabled;
+      expect((typed(min), typed(sec)), ('', ''), reason: 'ready for the next one');
       await tester.tap(find.widgetWithText(ChoiceChip, 'Big C').first);
+      await tester.enterText(min, '1');
       await tester.pump();
-      expect(find.text('Like 5:12'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), '1:09');
+      expect(tester.widget<TextField>(min).focusNode!.hasFocus, isTrue, reason: 'it could be 10 or more');
+      expect((find.text('Now the seconds.').evaluate().length, canAdd()), (1, false));
+      await tester.testTextInput.receiveAction(TextInputAction.next);
       await tester.pump();
+      expect(tester.widget<TextField>(sec).focusNode!.hasFocus, isTrue);
+      await tester.enterText(sec, '99');
+      await tester.pump();
+      expect((find.text('Seconds only go up to 59.').evaluate().length, canAdd()), (1, false));
+      await tester.enterText(sec, '9');
+      await tester.pump();
+      expect(canAdd(), isTrue);
       await tester.tap(find.text('3 pts'));
       await tester.pump();
       await tester.tap(find.text('Add it'));
@@ -329,6 +345,84 @@ Final: Black 7 - White 3
       await tester.tap(find.text('Delete basket'));
       await tester.pumpAndSettle();
       expect(store.eventsFor(g.id), hasLength(1), reason: 'the assist goes with it');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a basket\'s time: minutes and seconds, with no colon to find', (tester) async {
+      phone(tester);
+      late Game g;
+      await tester.runAsync(() async {
+        await setUp0();
+        g = played();
+      });
+      BasketAnswer? answer;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async => answer = await showBasketEditor(
+                  context,
+                  game: g,
+                  store: store,
+                  start: BasketEdit(team: 0, playerId: p['Jay']!.id, sec: 71.6),
+                  saveLabel: 'Save',
+                  pausedAt: 200.4,
+                  videoLength: 480,
+                  timeRequired: true,
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      final min = find.widgetWithText(TextField, 'Min'), sec = find.widgetWithText(TextField, 'Sec');
+      (String, String) typed() =>
+          (tester.widget<TextField>(min).controller!.text, tester.widget<TextField>(sec).controller!.text);
+      bool canSave() => tester.widget<FilledButton>(find.byWidgetPredicate((w) => w is FilledButton)).enabled;
+      Future<double?> save() async {
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        return answer!.basket!.sec;
+      }
+
+      Future<void> open() async {
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+      }
+
+      await open();
+      expect(typed(), ('1', '11'));
+      expect(await save(), 71.6, reason: 'the exact moment stays unless the time is changed');
+
+      await open();
+      await tester.enterText(min, '5'); // an 8-minute video has no minute 50
+      await tester.pump();
+      expect(tester.widget<TextField>(sec).focusNode!.hasFocus, isTrue);
+      expect(tester.widget<TextField>(sec).controller!.selection.textInside('11'), '11', reason: 'typing replaces it');
+      await tester.enterText(sec, '12');
+      await tester.pump();
+      expect(await save(), 312);
+
+      await open();
+      await tester.enterText(min, '6:07'); // typed or pasted with a colon
+      await tester.pump();
+      expect(typed(), ('6', '07'));
+      await tester.enterText(min, '9');
+      await tester.pump();
+      expect((find.text('The video is only 8:00 long.').evaluate().length, canSave()), (1, false));
+      await tester.enterText(min, '');
+      await tester.enterText(sec, '');
+      await tester.pump();
+      expect(canSave(), isFalse, reason: 'this one needs a time');
+      await tester.enterText(sec, '35');
+      await tester.pump();
+      expect(canSave(), isTrue, reason: 'no minutes means 0');
+      await tester.tap(find.text('Use 3:20'));
+      await tester.pump();
+      expect(typed(), ('3', '20'));
+      expect(await save(), 200.4);
       expect(tester.takeException(), isNull);
     });
 
