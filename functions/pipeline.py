@@ -152,13 +152,25 @@ def describe_video_prompt(shirts: list[str], counts: list[int]) -> str:
     teams = ' and '.join(f'{n} players in {s} shirts (codes {s.upper()}-1 to {s.upper()}-{n})'
                          for s, n in zip(shirts, counts))
     return f"""You are watching a recreational pickup basketball game filmed by the players: {teams}.
-There are no jersey numbers. Build a roster so a person can put a name to each code later.
+There are no jersey numbers. Build a roster so a person can put a name to each code later, from your description and
+from still pictures of the moments you pick.
+
+- One code is ONE person for the whole video. When someone comes on for a player during the game, give the newcomer
+  the next free code of that shirt (e.g. {shirts[0].upper()}-{counts[0] + 1}), even if that makes more codes than above.
+  Never describe two people under one code. Don't give codes to people who only watch or play on another court.
+- "moments": up to 3 for each code, spread over the time they play (early, middle, late), at least 20 seconds apart and
+  not in the first 5 seconds of the video. Pick seconds when they are large in the picture, sharp, facing the camera or
+  side-on, hidden by nobody, standing still or walking, and the camera isn't swinging around.
+- Before you answer, check every moment again: at that exact second, is the person inside the box really that code, and
+  not a teammate in similar clothes? Leave out a moment you aren't sure of.
 
 Watch the whole video, then return JSON:
 {{"players": [{{"id": "{shirts[0].upper()}-1", "shirt": "{shirts[0]}", "height": "tallest / tall / average / short / shortest",
 "build": "...", "head": "hair, headband...", "clothing": "shirt, shorts, socks, sleeves", "shoes": "colours",
-"notes": "the single most distinctive thing", "clear_view": "mm:ss when they are clearly visible"}}],
-"camera": "fixed or moving, how much of the court is visible", "game_start": "mm:ss", "game_end": "mm:ss"}}"""
+"notes": "the single most distinctive thing", "moments": [{{"t": "mm:ss", "box_2d": [ymin, xmin, ymax, xmax],
+"where": "where to look, in a few plain words, e.g. 'far left, by the bench'"}}]}}],
+"camera": "fixed or moving, how much of the court is visible", "game_start": "mm:ss", "game_end": "mm:ss"}}
+box_2d is the whole person, head to shoes, in thousandths of the picture's height and width (0 to 1000)."""
 
 
 def plays_prompt(roster: dict, inside: int, outside: int, to: int | None, photos: bool) -> str:
@@ -298,6 +310,22 @@ def score_gaps(events: list[dict], calls: list[dict], inside: int, outside: int)
     return gaps
 
 
+def moments_of(player: dict) -> list[dict]:
+    """The moments that show a player best, in the app's format: the box as shares (0 to 1) of the picture's left, top,
+    right and bottom. One the AI didn't fill in properly is left out."""
+    out = []
+    for m in player.get('moments') or []:
+        try:
+            top, left, bottom, right = (min(max(float(v) / 1000, 0), 1) for v in m['box_2d'])
+            if left < right and top < bottom:
+                where = m.get('where')
+                out.append({'sec': secs(m['t']), 'box': [left, top, right, bottom],
+                            **({'where': str(where)} if where else {})})
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return out
+
+
 def build_draft(*, video_link_id: str, roster: dict, events: list[dict], gaps: list[dict], shirts: list[str],
                 created_at: str, model: str = MODEL) -> dict:
     """The aiDraft field of a game, in the app's format (lib/models/ai_draft.dart)."""
@@ -308,9 +336,10 @@ def build_draft(*, video_link_id: str, roster: dict, events: list[dict], gaps: l
         for p in t['players']:
             desc = '; '.join(x for x in (p.get('clothing'), p.get('shoes'), p.get('head'), p.get('notes'))
                              if x and x != 'unknown')
-            clear = p.get('clear_view')
+            clear, moments = p.get('clear_view'), moments_of(p)
             people.append({'code': p['id'], 'team': side.get(team_key(t['shirt']), 0), 'description': desc or None,
-                           'clearSec': secs(clear) if clear else None, 'playerId': known.get(p['id'])})
+                           'clearSec': moments[0]['sec'] if moments else secs(clear) if clear else None,
+                           **({'moments': moments} if moments else {}), 'playerId': known.get(p['id'])})
     codes = {p['code'] for p in people}
 
     def code(x):

@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect;
+
 import 'game_event.dart';
 
 enum DraftState { pending, accepted, rejected }
@@ -34,10 +36,41 @@ class DraftGuess {
   );
 }
 
+/// A second of the video that shows one of the AI's codes well.
+class DraftMoment {
+  const DraftMoment({required this.sec, required this.box, this.where});
+  final double sec;
+
+  /// Around the player: left, top, right and bottom, as shares (0 to 1) of the picture.
+  final List<double> box;
+
+  /// Where to look, in words: "far left, by the bench".
+  final String? where;
+
+  Rect get rect => Rect.fromLTRB(box[0], box[1], box[2], box[3]);
+
+  Map<String, dynamic> toJson() => {'sec': sec, 'box': box, if (where != null) 'where': where};
+
+  /// Null if it isn't a proper moment.
+  static DraftMoment? tryParse(Object? j) {
+    if (j is! Map || j['sec'] is! num || j['box'] is! List) return null;
+    final box = [for (final v in j['box'] as List) if (v is num) v.toDouble()];
+    if (box.length != 4 || box[0] >= box[2] || box[1] >= box[3]) return null;
+    return DraftMoment(sec: (j['sec'] as num).toDouble(), box: box, where: j['where'] as String?);
+  }
+}
+
 /// A player as the AI saw them, under a code (e.g. WHITE-3), until a person
 /// says who it is (or check-in photos already did).
 class DraftPerson {
-  DraftPerson({required this.code, required this.team, this.description, this.clearSec, this.playerId});
+  DraftPerson({
+    required this.code,
+    required this.team,
+    this.description,
+    this.clearSec,
+    this.moments = const [],
+    this.playerId,
+  });
 
   final String code;
 
@@ -49,6 +82,9 @@ class DraftPerson {
 
   /// A moment in the video where they're easy to see.
   final double? clearSec;
+
+  /// Up to three moments that show them well, best first (none in drafts made before 1.19).
+  final List<DraftMoment> moments;
   String? playerId;
 
   Map<String, dynamic> toJson() => {
@@ -56,6 +92,7 @@ class DraftPerson {
     'team': team,
     'description': description,
     'clearSec': clearSec,
+    if (moments.isNotEmpty) 'moments': [for (final m in moments) m.toJson()],
     'playerId': playerId,
   };
 
@@ -64,6 +101,7 @@ class DraftPerson {
     team: (j['team'] as num?)?.toInt() ?? 0,
     description: j['description'] as String?,
     clearSec: (j['clearSec'] as num?)?.toDouble(),
+    moments: [for (final m in (j['moments'] as List?) ?? []) ?DraftMoment.tryParse(m)],
     playerId: j['playerId'] as String?,
   );
 }
@@ -231,6 +269,15 @@ class AiDraft {
 
   /// Codes nobody has said "that's …" to yet.
   List<DraftPerson> get unmatched => roster.where((r) => r.playerId == null).toList();
+
+  /// The unmatched codes that unchecked baskets are waiting for. A code without a basket or an assist can stay open.
+  List<DraftPerson> get needsName {
+    final used = {
+      for (final p in plays.where((p) => p.state == DraftState.pending)) ...[p.code, p.assistCode],
+    };
+    return unmatched.where((r) => used.contains(r.code)).toList();
+  }
+
   bool get readyToFinish => pending == 0 && openGaps == 0;
 
   /// The player behind an AI code, once matched.

@@ -184,7 +184,11 @@ everything.
 **Telling players apart:** there are no jersey numbers to read, so the AI goes
 by looks. **Check-in photos** on the run's page (one per player, from the front,
 full body, shoes visible) let the draft come back with names. Without them, the
-scorekeeper matches each described player to a name first.
+scorekeeper matches each described player to a name first, under **Who's who**.
+On Android the app helps with pictures: it plays the video to the moments the AI
+picked and shows two pictures of each player, from different parts of the game.
+The box around the player is approximate. These pictures stay on the phone. On
+the web, tap ▶ to see the same moments in the video.
 
 **Privacy:** Gemini gets the public video, the photos and codes like `BLACK-1`,
 never names. Photos are shrunk and stripped of location data on the phone, are
@@ -309,6 +313,7 @@ The main change in each version. Full notes are on the
 
 | Version | Date | What's new |
 |---|---|---|
+| 1.19 | Dec 28, 2026 | **Who's who** in an AI draft shows pictures of each player, taken from the video. A sub who isn't in the line-up can be added there. Win rates on the Teams page. |
 | 1.18 | Dec 24, 2026 | More player stats (points created, crew rank, last 5 games, who sets up whom, record against each team, late points). Sides are named after the team with the most players. Tied records are all listed. Play-by-play runs first basket to last. |
 | 1.17 | Dec 23, 2026 | Leaderboards for total points and total assists. Synced videos open straight on their plays. |
 | 1.16 | Dec 22, 2026 | Type in or paste a game that was already played. Edit baskets and times on finished games. Stats for the last 2 weeks or 30 days. |

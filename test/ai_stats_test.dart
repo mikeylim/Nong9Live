@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:nong9live/cloud/ai_jobs.dart';
 import 'package:nong9live/data/app_store.dart';
 import 'package:nong9live/logic/draft_review.dart';
 import 'package:nong9live/logic/stats.dart';
+import 'package:nong9live/logic/who_pictures.dart';
 import 'package:nong9live/models/ai_draft.dart';
 import 'package:nong9live/models/game.dart';
 import 'package:nong9live/models/game_day.dart';
@@ -18,6 +20,7 @@ import 'package:nong9live/screens/game/team_builder_screen.dart';
 import 'package:nong9live/screens/review/draft_review_screen.dart';
 import 'package:nong9live/services/announcer.dart';
 import 'package:nong9live/services/sound_service.dart';
+import 'package:nong9live/widgets/moment_picture.dart';
 import 'package:provider/provider.dart';
 
 import 'helpers.dart';
@@ -55,6 +58,9 @@ class _Quiet extends SoundService {
   @override
   Future<void> announce(Call call) async {}
 }
+
+/// A one-pixel picture.
+final _dot = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
 
 void main() {
   late AppStore store;
@@ -171,6 +177,172 @@ void main() {
     expect(find.text("Who's who · 3 of 4 to match"), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Jay · 2 pts'), 300, scrollable: list);
     expect(find.text('Jay · 2 pts'), findsOneWidget);
+  });
+
+  DraftMoment at(double sec, {String? where}) => DraftMoment(sec: sec, box: const [0.1, 0.3, 0.2, 0.7], where: where);
+
+  /// The code draft with moments: BLACK-1 seen three times, WHITE-2 once.
+  AiDraft pictureDraft() {
+    final d = codeDraft();
+    return AiDraft(
+      videoId: d.videoId,
+      plays: d.plays,
+      roster: [
+        for (final r in d.roster)
+          DraftPerson(
+            code: r.code,
+            team: r.team,
+            description: r.description,
+            moments: switch (r.code) {
+              'BLACK-1' => [at(200, where: 'far left'), at(230), at(20)],
+              'WHITE-2' => [at(65)],
+              _ => const [],
+            },
+          ),
+      ],
+    );
+  }
+
+  test("moments survive save and load; ones that make no sense don't", () async {
+    await setUp0();
+    final back = Game.fromJson(videoGame(draft: pictureDraft()).toJson()).aiDraft!.roster.first;
+    expect([for (final m in back.moments) m.sec], [200, 230, 20]);
+    expect(back.moments.first.where, 'far left');
+    expect(back.moments.first.box, [0.1, 0.3, 0.2, 0.7]);
+    for (final bad in [
+      null,
+      {'sec': 3},
+      {
+        'sec': 3,
+        'box': [0.1, 0.2, 0.3],
+      },
+      {
+        'sec': 3,
+        'box': [0.5, 0.2, 0.3, 0.9],
+      },
+    ]) {
+      expect(DraftMoment.tryParse(bad), isNull, reason: '$bad');
+    }
+  });
+
+  test('pictures: the best moment and the one furthest from it, everyone once before anyone twice', () async {
+    final people = pictureDraft().roster;
+    final asked = <double>[];
+    final p = WhoPictures(
+      gameId: 'order',
+      people: people,
+      take: (m) async {
+        asked.add(m.sec);
+        return m.sec == 65 ? null : Uint8List(1);
+      },
+    );
+    expect(p.complete, isFalse);
+    await p.start();
+    expect(asked, [200, 65, 20]);
+    expect([p.running, p.stopped, p.complete], [false, false, true], reason: "one that can't be taken isn't retried");
+    expect(p.of(people.first.moments.first), isNotNull);
+    expect(p.of(people.last.moments.first), isNull);
+
+    // Coming back to the same game keeps them; another game starts over.
+    WhoPictures again(String id) => WhoPictures(gameId: id, people: people, take: (_) async => null);
+    expect(again('order').of(people.first.moments.first), isNotNull);
+    expect(again('other').of(people.first.moments.first), isNull);
+  });
+
+  test('stopping leaves the rest for later', () async {
+    final asked = <double>[];
+    final waiting = <Completer<Uint8List?>>[];
+    final p = WhoPictures(
+      gameId: 'stop',
+      people: pictureDraft().roster,
+      take: (m) {
+        asked.add(m.sec);
+        waiting.add(Completer());
+        return waiting.last.future;
+      },
+    );
+    final first = p.start();
+    waiting.last.complete(Uint8List(1));
+    await pumpEventQueue();
+    expect((p.current?.sec, p.done, p.total), (65, 1, 3));
+    p.stop();
+    waiting.last.complete(Uint8List(1)); // too late: it may show something else
+    await first;
+    expect((p.running, p.stopped), (false, true));
+    expect(asked, [200, 65]);
+    unawaited(p.start());
+    expect((p.current?.sec, p.total), (65, 2));
+    p.dispose();
+  });
+
+  test('a sub nobody wrote down joins the side they played for', () async {
+    await setUp0();
+    final g = videoGame(draft: codeDraft());
+    final guest = addPlayer(store, 'Leo');
+    final r = DraftReview(store, g);
+    r.matchSub(g.aiDraft!.roster.last, guest.id); // WHITE-2
+    expect(g.teams[1].playerIds, contains(guest.id));
+    expect(g.teams[0].playerIds, isNot(contains(guest.id)));
+    expect(g.aiDraft!.plays.last.playerId, guest.id);
+  });
+
+  test('only codes with baskets to check hold up the review', () async {
+    await setUp0();
+    final g = videoGame(draft: codeDraft());
+    expect(g.aiDraft!.needsName.map((x) => x.code), ['BLACK-1', 'BLACK-2', 'WHITE-2']);
+    final r = DraftReview(store, g);
+    r.reject(g.aiDraft!.plays.last);
+    expect(g.aiDraft!.needsName.map((x) => x.code), ['BLACK-1', 'BLACK-2']);
+  });
+
+  testWidgets("who's who shows pictures; tapping one opens the whole frame", (tester) async {
+    phone(tester);
+    late Game g;
+    await tester.runAsync(() async {
+      await setUp0();
+      g = videoGame(draft: pictureDraft());
+      addPlayer(store, 'Leo');
+    });
+    final waiting = <Completer<Uint8List?>>[];
+    await tester.pumpWidget(
+      host(
+        DraftReviewScreen(
+          gameId: g.id,
+          showVideo: false,
+          takePicture: (_) => (waiting..add(Completer())).last.future,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Taking pictures from the video: 1 of 3'), findsOneWidget);
+    expect(find.byType(MomentPicture), findsNWidgets(3));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    waiting.last.complete(_dot);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Taking pictures from the video: 2 of 3'), findsOneWidget);
+    expect(find.byType(FramedPicture), findsOneWidget);
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+    expect(find.text('Some pictures are missing.'), findsOneWidget);
+
+    await tester.tap(find.byType(MomentPicture).first);
+    await tester.pumpAndSettle();
+    expect(find.text('BLACK-1 · 3:20 · far left'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
+    // Not in the line-up: pick them from the crew.
+    final other = find.widgetWithText(ActionChip, 'Someone else').first;
+    await tester.ensureVisible(other);
+    await tester.pumpAndSettle();
+    await tester.tap(other);
+    await tester.pumpAndSettle();
+    expect(find.text('Who is BLACK-1?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, 'Leo'));
+    await tester.pumpAndSettle();
+    expect(find.text("Who's who · 3 of 4 to match"), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Leo'), findsNWidgets(2)); // under both black codes now
   });
 
   testWidgets('game page: make stats with AI, then follow its progress', (tester) async {

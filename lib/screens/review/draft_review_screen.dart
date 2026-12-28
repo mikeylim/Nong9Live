@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
@@ -6,13 +9,17 @@ import '../../data/app_store.dart';
 import '../../logic/basket_log.dart';
 import '../../logic/draft_review.dart';
 import '../../logic/scoring.dart';
+import '../../logic/who_pictures.dart';
 import '../../logic/youtube.dart';
 import '../../models/ai_draft.dart';
 import '../../models/game.dart';
 import '../../models/game_event.dart';
+import '../../models/player.dart';
+import '../../services/screen_grab.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/basket_editor.dart';
 import '../../widgets/common.dart';
+import '../../widgets/moment_picture.dart';
 import '../game/game_summary_screen.dart';
 import 'edit_teams.dart';
 
@@ -20,11 +27,14 @@ import 'edit_teams.dart';
 /// ▶ to its moment, ✓ to count it, ✕ if it wasn't a basket, or a tap to fix
 /// who scored / 2 or 3 / the assist. Only checked baskets count.
 class DraftReviewScreen extends StatefulWidget {
-  const DraftReviewScreen({super.key, required this.gameId, this.showVideo = true});
+  const DraftReviewScreen({super.key, required this.gameId, this.showVideo = true, this.takePicture});
   final String gameId;
 
   /// Off in widget tests (the YouTube player needs a real web view).
   final bool showVideo;
+
+  /// Stands in for taking pictures off the screen, in tests.
+  final TakePicture? takePicture;
 
   @override
   State<DraftReviewScreen> createState() => _DraftReviewScreenState();
@@ -35,6 +45,15 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
 
   /// Seconds of lead-in before a basket, to see it develop.
   static const _leadIn = 5;
+
+  /// YouTube shows its buttons over the video for the first seconds; by then they're gone.
+  static const _pictureLeadIn = 5.5;
+
+  /// Around the video, to know which part of the screen to take.
+  final _videoKey = GlobalKey();
+
+  /// Who's who in pictures. Null when there's nothing to match, or on a device that can't take them.
+  WhoPictures? _pictures;
 
   AppStore get _store => context.read<AppStore>();
   Game? get _game => _store.game(widget.gameId);
@@ -54,10 +73,86 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
         params: const YoutubePlayerParams(showFullscreenButton: true, strictRelatedVideos: true),
       );
     }
+    final take = widget.takePicture ?? (_yt != null && ScreenGrab.supported ? _takePicture : null);
+    if (take != null && review != null && review.draft.unmatched.any((r) => r.moments.isNotEmpty)) {
+      _pictures = WhoPictures(gameId: g!.id, people: review.draft.roster, take: take)..addListener(_changed);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _takePictures());
+    }
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _takePictures() async {
+    final pictures = _pictures, yt = _yt;
+    if (pictures == null || pictures.complete || !mounted) return;
+    unawaited(yt?.mute());
+    await pictures.start();
+    if (!mounted || pictures.running || pictures.stopped) return;
+    await _quiet();
+  }
+
+  /// The video back to normal after taking pictures.
+  Future<void> _quiet() async {
+    await _yt?.pauseVideo();
+    await _yt?.unMute();
+  }
+
+  /// The scorekeeper needs the video: the rest of the pictures can wait.
+  void _stopPictures() {
+    final pictures = _pictures;
+    if (pictures == null || !pictures.running) return;
+    pictures.stop();
+    unawaited(_yt?.unMute());
+  }
+
+  /// Plays up to [m] and takes what the video shows at that moment.
+  Future<Uint8List?> _takePicture(DraftMoment m) async {
+    final yt = _yt, pictures = _pictures;
+    if (yt == null || pictures == null) return null;
+    bool wanted() => mounted && identical(pictures.current, m);
+    // A dialog over the video, or another app: wait, or the picture would be of that.
+    bool covered() =>
+        !(ModalRoute.of(context)?.isCurrent ?? true) ||
+        (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) != AppLifecycleState.resumed;
+
+    for (var tries = 0; tries < 3; tries++) {
+      while (wanted() && covered()) {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+      if (!wanted()) return null;
+      await yt.seekTo(seconds: (m.sec - _pictureLeadIn).clamp(0, double.infinity), allowSeekAhead: true);
+      await yt.playVideo();
+      final since = Stopwatch()..start();
+      while (wanted() && !covered() && since.elapsed < const Duration(seconds: 20)) {
+        final at = await yt.currentTime;
+        final late = at - m.sec;
+        if (yt.value.playerState == PlayerState.playing && late >= 0 && late < 2) {
+          // The video stuttered past the moment: go back and try again.
+          if (late > 0.5 || !wanted() || covered()) break;
+          final box = _videoKey.currentContext?.findRenderObject() as RenderBox?;
+          if (box == null || !mounted) return null;
+          final picture = await ScreenGrab.grab(
+            box.localToGlobal(Offset.zero) & box.size,
+            MediaQuery.devicePixelRatioOf(context),
+          );
+          if (picture != null) return picture;
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+      }
+      if (wanted() && covered()) {
+        await yt.pauseVideo();
+        tries--; // not the video's fault
+      }
+    }
+    return null;
   }
 
   @override
   void dispose() {
+    _pictures?.dispose();
     _yt?.close();
     super.dispose();
   }
@@ -65,6 +160,7 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
   Future<void> _watch(double sec) async {
     final yt = _yt;
     if (yt == null) return;
+    _stopPictures();
     await yt.seekTo(seconds: (sec - _leadIn).clamp(0, 1 << 30).toDouble(), allowSeekAhead: true);
     await yt.playVideo();
   }
@@ -72,6 +168,7 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
   Future<double?> _pausedAt() async {
     final yt = _yt;
     if (yt == null) return null;
+    _stopPictures();
     await yt.pauseVideo();
     return yt.currentTime;
   }
@@ -204,7 +301,7 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
       ),
       body: Column(
         children: [
-          if (_yt != null) YoutubePlayer(controller: _yt!, aspectRatio: 16 / 9),
+          if (_yt != null) YoutubePlayer(key: _videoKey, controller: _yt!, aspectRatio: 16 / 9),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
@@ -267,7 +364,7 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: draft.unmatched.isNotEmpty && draft.pending > 0
+                child: draft.needsName.isNotEmpty
                     ? const FilledButton(onPressed: null, child: Text('Match the players first'))
                     : draft.pending > 0
                     ? FilledButton.tonal(
@@ -310,10 +407,16 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         subtitle: left > 0
-            ? const Text('The AI knows players by their look. Tap who each one is; their baskets fill in.')
+            ? Text(
+                _pictures == null
+                    ? 'The AI knows players by their look. Tap who each one is; their baskets fill in.'
+                    : 'Tap who each one is; their baskets fill in. The box can be a little off, so go by the clothes '
+                          'too. Two different people under one code? Someone subbed in, so check whose baskets they are.',
+              )
             : null,
         childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         children: [
+          if (_pictures case final pictures? when !pictures.complete) _picturesBar(pictures, cs),
           for (final r in draft.roster) ...[
             const Divider(height: 16),
             Row(
@@ -322,14 +425,48 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
                 const SizedBox(width: 8),
                 Text(r.code, style: const TextStyle(fontWeight: FontWeight.w800)),
                 const Spacer(),
-                if (_yt != null && r.clearSec != null)
-                  TextButton.icon(
-                    icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                    label: Text(formatVideoTime(r.clearSec!.floor())),
-                    onPressed: () => _watch(r.clearSec! + _leadIn),
-                  ),
+                if (_yt != null)
+                  for (final sec in r.moments.isEmpty
+                      ? [?r.clearSec]
+                      : [for (final m in WhoPictures.shown(r)) m.sec])
+                    TextButton.icon(
+                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                      label: Text(formatVideoTime(sec.floor())),
+                      onPressed: () => _watch(sec + _leadIn),
+                    ),
               ],
             ),
+            if (_pictures case final pictures? when r.moments.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    for (final (i, m) in WhoPictures.shown(r).indexed) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      Expanded(
+                        child: MomentPicture(
+                          moment: m,
+                          picture: pictures.of(m),
+                          taking: identical(pictures.current, m),
+                          onTap: () => pictures.of(m) == null ? _watch(m.sec + _leadIn) : _openPicture(r, m),
+                        ),
+                      ),
+                    ],
+                    // One picture is as big as each of two.
+                    if (WhoPictures.shown(r).length == 1) ...[const SizedBox(width: 8), const Spacer()],
+                  ],
+                ),
+              )
+            else
+              for (final m in WhoPictures.shown(r))
+                if (m.where != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Text(
+                      '${formatVideoTime(m.sec.floor())}: ${m.where}',
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                  ),
             if (r.description != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
@@ -347,12 +484,128 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
                       selected: r.playerId == p.id,
                       onSelected: (on) => review.match(r.code, on ? p.id : null),
                     ),
+                if (r.playerId == null)
+                  ActionChip(
+                    avatar: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                    label: const Text('Someone else'),
+                    onPressed: () => _pickSub(review, r),
+                  ),
               ],
             ),
           ],
         ],
       ),
     );
+  }
+
+  /// Progress while the pictures are being taken, or a button to take the ones still missing.
+  Widget _picturesBar(WhoPictures pictures, ColorScheme cs) => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Row(
+      children: [
+        const Icon(Icons.photo_camera_rounded, size: 18),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            pictures.running
+                ? 'Taking pictures from the video: ${pictures.done + 1} of ${pictures.total}'
+                : 'Some pictures are missing.',
+            style: TextStyle(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600, fontSize: 13),
+          ),
+        ),
+        pictures.running
+            ? TextButton(
+                onPressed: () {
+                  _stopPictures();
+                  unawaited(_yt?.pauseVideo());
+                },
+                child: const Text('Stop'),
+              )
+            : TextButton(onPressed: _takePictures, child: const Text('Take them')),
+      ],
+    ),
+  );
+
+  /// The whole picture, to look closer.
+  Future<void> _openPicture(DraftPerson r, DraftMoment m) => showDialog<void>(
+    context: context,
+    builder: (ctx) => Dialog(
+      insetPadding: const EdgeInsets.all(12),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AspectRatio(
+            aspectRatio: 16 / 9,
+            child: InteractiveViewer(
+              maxScale: 6,
+              child: FramedPicture(picture: _pictures!.of(m)!, moment: m),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Text(
+              [r.code, formatVideoTime(m.sec.floor()), ?m.where].join(' · '),
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+          if (r.description != null)
+            Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text(r.description!)),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Wrap(
+                children: [
+                  if (_yt != null)
+                    TextButton.icon(
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: const Text('Watch'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _watch(m.sec + 1);
+                      },
+                    ),
+                  TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// Someone who isn't in the line-up played: pick them from the rest of the crew.
+  Future<void> _pickSub(DraftReview review, DraftPerson r) async {
+    final playing = review.game.allPlayerIds.toSet();
+    final groups = _store.byTeam(_store.players.where((p) => !playing.contains(p.id)));
+    final picked = await showModalBottomSheet<Player>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.of(ctx).size.height * 0.6,
+        child: ListView(
+          children: [
+            ListTile(
+              title: Text('Who is ${r.code}?', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+              subtitle: Text('They join ${review.game.teams[r.team.clamp(0, 1)].name} for this game.'),
+            ),
+            for (final (team, players) in groups) ...[
+              if (_store.teams.isNotEmpty) TeamGroupHeader(team: team, count: players.length),
+              for (final p in players)
+                ListTile(
+                  leading: PlayerAvatar(player: p, size: 34),
+                  title: Text(p.displayName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  onTap: () => Navigator.pop(ctx, p),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (picked != null) review.matchSub(r, picked.id);
   }
 
   Widget _gapCard(DraftReview review, DraftGap gap, ColorScheme cs) {

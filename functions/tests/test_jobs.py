@@ -61,7 +61,13 @@ VIDEO_ROSTER = {'players': [
     {'id': 'BLACK-1', 'height': 'tall', 'clothing': 'leggings', 'clear_view': '00:21'},
     {'id': 'BLACK-2', 'height': 'short', 'clothing': 'red shorts', 'clear_view': '00:30'},
     {'id': 'WHITE-1', 'height': 'average', 'clothing': 'raptors tee', 'clear_view': '01:02'},
-    {'id': 'WHITE-2', 'height': 'tall', 'clothing': 'navy sleeves', 'clear_view': '00:01'},
+    {'id': 'WHITE-2', 'height': 'tall', 'clothing': 'navy sleeves', 'moments': [
+        {'t': '00:12', 'box_2d': [300, 100, 700, 200], 'where': 'far left'},
+        {'t': '03:20', 'box_2d': [300, 200, 700, 100]},  # right of its own left edge
+        {'t': 'late', 'box_2d': [1, 2, 3, 4]}, {'t': '04:00'}, 'huh',
+        {'t': '05:10', 'box_2d': [250, 900, 1010, 1000]}]},
+    # Came on for someone: one more code than the line-up has players.
+    {'id': 'WHITE-3', 'height': 'tall', 'clothing': 'black headband', 'moments': []},
 ]}
 PLAYS = {'events': [
     {'t': '00:40', 'team': 'black', 'player': 'BLACK-1', 'type': 'insideMade', 'confidence': 'high', 'what': 'layup'},
@@ -106,13 +112,19 @@ def test_a_whole_job_without_photos():
     # "five-five" is 5 points more than the 2-3 logged: a basket missing from the video.
     assert [(g['fromSec'], g['toSec'], g['points']) for g in draft['gaps']] == [(45, 300, 5)]
     assert {(r['code'], r['team']) for r in draft['roster']} == {('BLACK-1', 0), ('BLACK-2', 0), ('WHITE-1', 1),
-                                                                 ('WHITE-2', 1)}
-    assert next(r for r in draft['roster'] if r['code'] == 'WHITE-1')['clearSec'] == 62
+                                                                 ('WHITE-2', 1), ('WHITE-3', 1)}
+    people = {r['code']: r for r in draft['roster']}
+    assert people['WHITE-1']['clearSec'] == 62 and 'moments' not in people['WHITE-1']
+    assert people['WHITE-2']['moments'] == [{'sec': 12, 'box': [0.1, 0.3, 0.2, 0.7], 'where': 'far left'},
+                                            {'sec': 310, 'box': [0.9, 0.25, 1, 1]}], 'the unusable ones are left out'
+    assert people['WHITE-2']['clearSec'] == 12
+    assert people['WHITE-3']['clearSec'] is None
 
     # Gemini sees codes and rules, never the app's player ids.
     prompts = ' '.join(text_of(p) for p in model.asked)
     assert 'pA1' not in prompts and 'Team A' not in prompts
     assert 'DOWN THROUGH the hoop' in prompts
+    assert 'e.g. BLACK-3' in prompts, 'a sub gets the next free code'
 
 
 def test_with_photos_everyone_is_known_from_the_start():

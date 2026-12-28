@@ -132,6 +132,13 @@ class DraftReview {
     store.saveGame(game);
   });
 
+  /// "That's …" for someone who isn't in the line-up: a sub nobody wrote down. They join the side they played for.
+  void matchSub(DraftPerson person, String playerId) => store.batch(() {
+    game.teams[person.team.clamp(0, 1)].playerIds.add(playerId);
+    store.nameByMostPlayers(game.teams);
+    match(person.code, playerId);
+  });
+
   /// A warning that's been dealt with (or doesn't matter).
   void resolve(DraftGap g) {
     g.resolved = true;
