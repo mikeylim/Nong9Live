@@ -164,10 +164,13 @@ void main() {
     await open(tester, const Scaffold(body: RunsScreen()));
     expect(find.text('SCORING LEADER'), findsOneWidget);
     expect(find.text('12 points'), findsOneWidget); // Di: 4 in each of 3 games
+    double x(String label) => tester.getTopLeft(find.text(label)).dx;
+    expect(x('LAST RUN MVP'), lessThan(x('SCORING LEADER')));
     await tester.drag(find.text('SCORING LEADER'), const Offset(-600, 0));
     await tester.pumpAndSettle();
     expect(find.text('6 assists'), findsOneWidget); // Cy: 2 in each of 3 games
     expect(find.textContaining('PPG'), findsNothing);
+    expect(x('DIME DROPPER'), lessThan(x('ON FIRE')));
     expect(find.textContaining('APG'), findsNothing);
   });
 

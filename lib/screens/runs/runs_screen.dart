@@ -455,6 +455,17 @@ class _Highlights extends StatelessWidget {
         ),
       );
     }
+    final dimes = stats.leaders(StatCategory.totalAssists).where((r) => r.value > 0);
+    if (dimes.isNotEmpty) {
+      cards.add(
+        _HighlightCard(
+          emoji: '🎯',
+          label: 'Dime dropper',
+          player: dimes.first.player,
+          value: '${dimes.first.line.ast} assist${dimes.first.line.ast == 1 ? '' : 's'}',
+        ),
+      );
+    }
     Player? hot;
     var hotN = 1;
     for (final p in store.players) {
@@ -469,17 +480,6 @@ class _Highlights extends StatelessWidget {
     }
     if (hot != null) {
       cards.add(_HighlightCard(emoji: '🔥', label: 'On fire', player: hot, value: '$hotN straight wins'));
-    }
-    final dimes = stats.leaders(StatCategory.totalAssists).where((r) => r.value > 0);
-    if (dimes.isNotEmpty) {
-      cards.add(
-        _HighlightCard(
-          emoji: '🎯',
-          label: 'Dime dropper',
-          player: dimes.first.player,
-          value: '${dimes.first.line.ast} assist${dimes.first.line.ast == 1 ? '' : 's'}',
-        ),
-      );
     }
     if (cards.isEmpty) return const SizedBox.shrink();
     return Column(
