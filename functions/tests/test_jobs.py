@@ -28,9 +28,15 @@ def game(**kw):
     return g
 
 
+NAMES = {'pA1': 'Jay', 'pA2': 'Sam', 'pB1': 'Danny', 'pB2': 'Chris'}
+
+
 class Storage:
     def __init__(self, g, photos=None):
         self.g, self.p = g, photos or {}
+
+    def names(self):
+        return NAMES
 
     def game(self):
         return self.g
@@ -203,3 +209,78 @@ def test_answers_with_something_after_the_json():
         'players': [{'id': 'BLACK-1'}, {'id': 'WHITE-1'}], 'camera': 'fixed', 'game_start': '00:05'}
     with pytest.raises(json.JSONDecodeError):
         parse_json('{"players": [')  # cut off: nothing to use
+
+
+def finished(**kw):
+    """The same game played and scored: Jay's layup at 0:40 from Sam, Chris's at 1:42 and Danny's three at 2:30."""
+    def e(id, type, at, team, player, **more):
+        return {'id': id, 'type': type, 'at': f'2026-12-15T{at}.000', 'team': team, 'playerId': player, **more}
+
+    return game(status='finished', videos=[{'id': 'v1', 'url': 'https://youtu.be/GMlXdpZMYOk', 'durationSec': 300,
+                                            'anchorMs': 1797384240000}],  # 01:24:00 UTC, 20:24:00 on the phone
+                events=[e('1', 'insideMade', '20:24:41', 0, 'pA1'), e('2', 'assist', '20:24:41', 0, 'pA2', linkedId='1'),
+                        e('3', 'insideMade', '20:25:40', 1, 'pB2'), e('4', 'outsideMade', '20:26:31', 1, 'pB1'),
+                        e('5', 'insideMade', '20:24:00', 0, 'pA2', untimed=True)], **kw)
+
+
+def run_list(storage, model):
+    job, steps = {'videoId': 'v1', 'step': 'roster', 'listOnly': True}, []
+    while job['step'] != 'done':
+        out = jobs.run_step(job, storage, model, 'now')
+        assert 'draft' not in out
+        steps.append(out['step'])
+        job.update({k: v for k, v in out.items() if k != 'usage'})
+    return job['plays']['events'], steps
+
+
+LIST = {'events': [*PLAYS['events'],
+                   {'t': '02:50', 'team': 'white', 'player': 'WHITE-1', 'type': 'rebound', 'what': 'over BLACK-2'},
+                   {'t': '03:05', 'team': 'white', 'player': 'WHITE-3', 'type': 'steal', 'what': 'from WHITE-3'}]}
+
+
+def test_a_list_for_a_finished_game_without_photos_is_named_by_its_baskets():
+    model = Model(VIDEO_ROSTER, LIST)
+    events, steps = run_list(Storage(finished()), model)
+    assert steps == ['plays', 'done'] and len(model.asked) == 2, 'no close-ups and no draft'
+    # An assist alone isn't enough to be sure of BLACK-2, and nothing is known about WHITE-3.
+    assert [(e['code'], e['player']) for e in events] == [
+        ('BLACK-1', 'pA1'), ('BLACK-2', 'unknown'), ('WHITE-2', 'pB2'), ('WHITE-1', 'pB1'), ('WHITE-1', 'pB1'),
+        ('WHITE-3', 'unknown')]
+    assert [e['what'] for e in events[-2:]] == ['over someone', 'from someone']
+    prompts = ' '.join(text_of(p) for p in model.asked)
+    assert not any(x in prompts for x in [*NAMES, *NAMES.values()]), 'no names or ids go to Gemini'
+
+
+def test_a_code_with_two_players_baskets_stays_unnamed():
+    twice = {'events': [{**e, 'player': 'WHITE-1'} if e['team'] == 'white' else e for e in LIST['events']]}
+    events, _ = run_list(Storage(finished()), Model(VIDEO_ROSTER, twice))
+    assert {e['player'] for e in events if e['code'] == 'WHITE-1'} == {'unknown'}
+
+
+def test_a_list_with_photos_can_miss_one_player_a_side():
+    photos = {p: [('front', b'jpeg')] for p in ['pA1', 'pA2', 'pB1']}
+    described = {'players': [{'id': c, 'clothing': 'x'} for c in ['BLACK-1', 'BLACK-2', 'WHITE-1']]}
+    model = Model(described, LIST)
+    events, _ = run_list(Storage(finished(), photos), model)
+    assert [e['player'] for e in events[:4]] == ['pA1', 'pA2', 'pB2', 'pB1']
+    assert events[4]['what'] == 'over Sam'
+    asked = text_of(model.asked[0])
+    assert 'WHITE-1' in asked and 'WHITE-2' not in asked, "nobody is described from a photo that isn't there"
+    assert 'WHITE-2 (white shirt): ; note: no photo' in text_of(model.asked[1])
+    # A game made from its video still needs everyone's photo.
+    made = jobs.run_step({'videoId': 'v1'}, Storage(game(), photos), Model(VIDEO_ROSTER), 'now')
+    assert made['roster']['photos'] is False
+
+
+def test_a_list_goes_through_every_video_of_the_game():
+    second = {'id': 'v2', 'url': 'https://youtu.be/IzQ7lXN0Wjc', 'durationSec': 200, 'anchorMs': 1797384600000}
+    g = finished()
+    g['videos'] = [*g['videos'], {'id': 'v0', 'url': 'https://youtu.be/9VT5CmBupbE'}, second]
+    photos = {p: [('front', b'jpeg')] for p in NAMES}
+    more = {'events': [{'t': '00:09', 'team': 'black', 'player': 'BLACK-1', 'type': 'block', 'what': 'at the rim'}]}
+    model = Model({'players': []}, LIST, more)
+    events, steps = run_list(Storage(g, photos), model)
+    assert steps == ['plays', 'plays', 'done']
+    assert [e['videoId'] for e in events] == ['v1'] * 6 + ['v2'], 'the video without a start time is left out'
+    assert 'IzQ7lXN0Wjc' in json.dumps(model.asked[2])
+    assert events[-1]['player'] == 'pA1'

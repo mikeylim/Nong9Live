@@ -79,9 +79,11 @@ class TagLog {
   void remove(GameEvent e) => store.removeEvent(e);
 
   /// The rebounds, steals and blocks in what the AI saw in the game's video [videoId], in the order they happened.
+  /// A play that names its own video is in that one: a game can have more than one.
   List<AiTag> fromAi(List<Map<String, dynamic>> plays, {String? videoId}) {
-    final part = parts.where((v) => v.id == videoId).firstOrNull ?? (parts.length == 1 ? parts.single : null);
-    if (part == null) return const [];
+    final parts = this.parts;
+    VideoLink? partFor(Object? id) =>
+        parts.where((v) => v.id == id).firstOrNull ?? (parts.length == 1 ? parts.single : null);
     final roster = game.aiDraft?.roster ?? const <DraftPerson>[];
     String? idOf(Object? code) {
       final id = roster.where((r) => r.code == code).firstOrNull?.playerId ?? code;
@@ -92,7 +94,8 @@ class TagLog {
     for (final (i, e) in plays.indexed) {
       final type = types.where((t) => t.name == e['type']).firstOrNull;
       final sec = _seconds(e['t']);
-      if (type == null || sec == null) continue;
+      final part = partFor(e['videoId'] ?? videoId);
+      if (type == null || sec == null || part == null) continue;
       final who = idOf(e['player']);
       final note = (e['what'] as String?)?.replaceAllMapped(
         RegExp(r'\b[A-Z]+-\d+\b'),
@@ -110,7 +113,8 @@ class TagLog {
         ),
       );
     }
-    return out..sort((a, b) => a.sec.compareTo(b.sec));
+    return out
+      ..sort((a, b) => a.part.id == b.part.id ? a.sec.compareTo(b.sec) : a.part.anchorMs!.compareTo(b.part.anchorMs!));
   }
 
   /// "02:06" as seconds.

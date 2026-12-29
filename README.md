@@ -187,6 +187,13 @@ everything.
    missed. Warnings point out where points seem to be missing.
 5. **Finish review** adds the game to the stats.
 
+**Finished games** that were scored live or typed in can get a list of rebounds,
+steals and blocks to check, without touching their score:
+`tool/ai/queue_lists.cjs` asks for them, and the worker makes up to six a day,
+after any new games. With check-in photos the list has names; without them,
+players are named by the baskets they're known to have made, and unclear ones are
+left for a person to pick.
+
 **Telling players apart:** there are no jersey numbers to read, so the AI goes
 by looks. **Check-in photos** on the run's page (one per player, from the front,
 full body, shoes visible) let the draft come back with names. Without them, the

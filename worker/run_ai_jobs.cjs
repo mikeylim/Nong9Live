@@ -4,6 +4,9 @@
 // scorekeeper login, picks up queued jobs (and waiting ones whose time has come), runs every step with
 // functions/step_cli.py (the same code a Cloud Function would run) and writes the AI draft into the game.
 //
+// A job with listOnly is for a finished game: it only gets the list of rebounds, steals and blocks to check, and
+// the game is never written. Those wait until no new game needs the AI (tool/ai/queue_lists.cjs asks for them).
+//
 // Runs every 10 minutes in GitHub Actions (.github/workflows/ai-worker.yml), or on a Mac:
 //   NODE_PATH=tool/rules-test/node_modules node worker/run_ai_jobs.cjs [--dry-run]
 // Settings come from the environment, or from .env on a Mac: GEMINI_API_KEY, NONG9_STATS_LOGIN and
@@ -23,6 +26,7 @@ const {
 const root = path.resolve(__dirname, '..');
 const dryRun = process.argv.includes('--dry-run');
 const STALE_MS = 45 * 60 * 1000; // a "running" job untouched this long was cut off: run it again
+const LISTS_PER_DAY = 6; // 2 requests each: leaves part of the free daily allowance (about 20) for new games
 const STEPS_WITH_PHOTOS = new Set(['roster', 'plays']);
 
 const env = { ...process.env };
@@ -88,6 +92,12 @@ async function photosFor(crew, game) {
   return out;
 }
 
+/** What the app calls each player. They go into the finished list, never to Gemini. */
+async function namesOf(crew) {
+  const all = await getDocs(collection(db, `crews/${crew}/players`));
+  return Object.fromEntries(all.docs.map((d) => [d.id, d.data().nickname || d.data().name]));
+}
+
 /** Marks a job as running, once (a Mac and GitHub could both be looking). */
 async function claim(ref) {
   return runTransaction(db, async (tx) => {
@@ -111,9 +121,15 @@ async function runJob(crew, ref, job) {
       await updateDoc(ref, { state: 'failed', message: 'This game was deleted.', updatedAt: serverTimestamp() });
       return 'failed';
     }
+    if (job.listOnly && game.extrasTagged) {
+      await updateDoc(ref, { state: 'done', step: 'done', message: null, updatedAt: serverTimestamp() });
+      console.log('  already tagged by hand: skipped');
+      return 'skipped';
+    }
     const step = job.step || 'roster';
+    const names = job.listOnly ? await namesOf(crew) : {};
     const photos = STEPS_WITH_PHOTOS.has(step) ? await photosFor(crew, game) : {};
-    const out = runStep({ job: plain(job), game: plain(game), photos });
+    const out = runStep({ job: plain(job), game: plain(game), photos, names });
     if (out.error) {
       const waits = (job.busyWaits || 0) + 1;
       const update = {
@@ -147,8 +163,10 @@ async function runJob(crew, ref, job) {
       console.log(`  ${step}: draft written`);
       return 'done';
     }
-    await updateDoc(ref, { ...cost, ...result, state: 'running', message: null, updatedAt: serverTimestamp() });
+    const state = result.step === 'done' ? 'done' : 'running';
+    await updateDoc(ref, { ...cost, ...result, state, message: null, updatedAt: serverTimestamp() });
     console.log(`  ${step}: done -> ${result.step}`);
+    if (state === 'done') return 'done';
     job = { ...job, ...result };
   }
   await updateDoc(ref, { state: 'failed', message: 'The AI took too many steps.', updatedAt: serverTimestamp() });
@@ -181,14 +199,34 @@ async function crewIds(uid) {
 });
 
 async function runCrew(crew) {
-  const snaps = await getDocs(query(collection(db, `crews/${crew}/aiJobs`), where('state', 'in', ['queued', 'waiting', 'running'])));
-  console.log(`${snaps.size} AI job(s) open`);
+  const jobs = collection(db, `crews/${crew}/aiJobs`);
+  const snaps = await getDocs(query(jobs, where('state', 'in', ['queued', 'waiting', 'running'])));
+  // New games first, in the order they were asked for, then the lists for finished games.
+  const asked = (s) => s.data().requestedAt?.toMillis?.() ?? 0;
+  const open = [...snaps.docs].sort((a, b) => !!a.data().listOnly - !!b.data().listOnly || asked(a) - asked(b));
+  const lists = open.filter((s) => s.data().listOnly).length;
+  console.log(`${open.length} AI job(s) open${lists ? `, ${lists} of them lists for finished games` : ''}`);
+  let listsLeft = 0;
+  if (lists) {
+    const dayStart = nextQuotaReset().getTime() - 24 * 3600 * 1000;
+    const done = (await getDocs(query(jobs, where('listOnly', '==', true)))).docs.map((d) => d.data())
+      .filter((j) => j.state === 'done' && j.requests && j.updatedAt?.toMillis() > dayStart);
+    listsLeft = LISTS_PER_DAY - done.length;
+  }
+  // While Gemini has turned a job away, a list would only be turned away too.
+  let turnedAway = open.some((s) => s.data().state === 'waiting' && new Date(s.data().retryAt || 0) > new Date());
   let n = 0;
-  for (const s of snaps.docs) {
+  for (const s of open) {
     n++;
     const j = s.data();
+    const later = j.listOnly && (turnedAway || listsLeft <= 0);
     if (dryRun) {
-      console.log(`  job ${n}: ${j.state} at ${j.step || 'roster'}${j.retryAt ? ` (retry ${j.retryAt})` : ''}`);
+      console.log(`  job ${n}: ${j.state} at ${j.step || 'roster'}${j.retryAt ? ` (retry ${j.retryAt})` : ''}`
+        + `${j.listOnly ? ' [list]' : ''}${later ? ' left for later' : ''}`);
+      continue;
+    }
+    if (later) {
+      console.log(`  job ${n}: list, left for later`);
       continue;
     }
     const job = await claim(s.ref);
@@ -197,6 +235,8 @@ async function runCrew(crew) {
       continue;
     }
     console.log(`  job ${n}:`);
-    await runJob(crew, s.ref, job);
+    const result = await runJob(crew, s.ref, job);
+    if (result === 'quota' || result === 'busy') turnedAway = true;
+    if (job.listOnly && result === 'done') listsLeft--;
   }
 }

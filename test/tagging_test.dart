@@ -184,11 +184,10 @@ void main() {
       log.add(p['Sam']!.id, EventType.block, part: v, sec: 60);
       log.add(p['Sam']!.id, EventType.steal, part: v, sec: 100, speed: 2);
       log.add(p['Sam']!.id, EventType.rebound, part: v, sec: 0.5);
-      expect([for (final e in log.tags) (e.type, log.secondsOf(e), e.team)], [
-        (EventType.rebound, 0, 1),
-        (EventType.block, 58, 1),
-        (EventType.steal, 97, 1),
-      ]);
+      expect(
+        [for (final e in log.tags) (e.type, log.secondsOf(e), e.team)],
+        [(EventType.rebound, 0, 1), (EventType.block, 58, 1), (EventType.steal, 97, 1)],
+      );
       expect(log.lastSpot, (v, 97));
       expect(stats.boxScore(g).scores, [4, 0], reason: 'the score is untouched');
     });
@@ -323,21 +322,51 @@ void main() {
 
     List<AiTag> read(TagLog log, AiJob job) => log.fromAi(job.plays, videoId: job.videoId);
 
+    test('can cover more than one video, with players instead of codes', () {
+      final g = play(dec8, 1);
+      final first = g.videos.first;
+      final second = VideoLink(
+        id: 'part two',
+        videoId: first.videoId,
+        url: first.url,
+        durationSec: 200,
+        anchorMs: first.anchorMs! + 600 * 1000,
+      );
+      g.videos.add(second);
+      store.saveGame(g);
+      Map<String, dynamic> e(String t, String who, String? video) => {
+        't': t,
+        'type': 'rebound',
+        'player': who,
+        'videoId': ?video,
+      };
+      final ai = TagLog(store, g).fromAi([
+        e('00:15', p['Jay']!.id, second.id),
+        e('02:00', p['Chris']!.id, first.id),
+        e('01:00', 'unknown', null),
+      ], videoId: first.id);
+      expect(
+        [for (final s in ai) (s.part.id, s.sec, store.player(s.playerId)?.name)],
+        [(first.id, 60, null), (first.id, 120, 'Chris'), (second.id, 15, 'Jay')],
+      );
+    });
+
     test('is read from what the AI saw, with players for its codes', () {
       final (g, job) = watched();
       final ai = read(TagLog(store, g), job);
-      expect([for (final s in ai) (s.sec, s.type, s.team, store.player(s.playerId)?.name)], [
-        (40, EventType.rebound, 1, 'Chris'),
-        (116, EventType.rebound, 0, 'Jay'),
-        (127, EventType.steal, 1, null),
-        (190, EventType.block, null, null),
-      ]);
-      expect([for (final s in ai) s.note], [
-        'grabs it under the basket',
-        'defensive rebound and long pass to Danny',
-        'pokes it away from someone',
-        null,
-      ]);
+      expect(
+        [for (final s in ai) (s.sec, s.type, s.team, store.player(s.playerId)?.name)],
+        [
+          (40, EventType.rebound, 1, 'Chris'),
+          (116, EventType.rebound, 0, 'Jay'),
+          (127, EventType.steal, 1, null),
+          (190, EventType.block, null, null),
+        ],
+      );
+      expect(
+        [for (final s in ai) s.note],
+        ['grabs it under the basket', 'defensive rebound and long pass to Danny', 'pokes it away from someone', null],
+      );
       expect(AiJob.fromJson(g.id, {'plays': job.plays}).plays, hasLength(6), reason: 'an older, plain list');
       expect(AiJob.fromJson(g.id, {'state': 'queued'}).plays, isEmpty);
     });
@@ -386,7 +415,10 @@ void main() {
         final (g, job) = watched();
         final log = TagLog(store, g);
         await tester.pumpWidget(
-          host(TagScreen(gameId: g.id, showVideo: false, videoTime: () => 250), job: job),
+          host(
+            TagScreen(gameId: g.id, showVideo: false, videoTime: () => 250),
+            job: job,
+          ),
         );
         await tester.pumpAndSettle();
         Finder who(String n) => find.byKey(ValueKey('who-${p[n]!.id}'));

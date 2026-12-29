@@ -7,14 +7,17 @@ A job runs in steps, one Cloud Function run each (a run must finish within 9 min
   recheck  a close look at each basket: did it really go in, who shot, who passed
   draft    the AI draft a scorekeeper reviews in the app
 
-Player names never reach Gemini, and this code never even reads them: Gemini sees codes such as
-BLACK-2, and check-in photos labelled with those codes.
+A finished game can get only the list of rebounds, steals and blocks to check: roster and plays, no draft.
+
+Player names never reach Gemini: it sees codes such as BLACK-2, and check-in photos labelled with
+those codes. Names are only put into a finished game's list, after Gemini has answered.
 """
 from __future__ import annotations
 
 import json
 import re
 import uuid
+from datetime import datetime, timezone
 
 MODEL = 'gemini-helium'  # free tier, same price as Gemini 4 Hydrogen (switched 2026-12-22)
 CLIPS_PER_REQUEST = 8  # close-up clips sent together in one re-check request
@@ -325,6 +328,64 @@ def moments_of(player: dict) -> list[dict]:
             continue
     return out
 
+
+# ---------------------------------------------------------------- a finished game's rebounds, steals and blocks
+
+def without_zone(at: str) -> float:
+    """A play's time as saved by the phone: its own clock, without saying which zone."""
+    return datetime.fromisoformat(at.replace('Z', '')).replace(tzinfo=timezone.utc).timestamp()
+
+
+def known_baskets(game: dict, link: dict) -> list[dict]:
+    """The baskets already scored in the app, with their second in the video [link]."""
+    baskets = [e for e in game.get('events') or [] if e.get('type') in MADE and not e.get('untimed')]
+    starts = [v['anchorMs'] / 1000 for v in game.get('videos') or [] if v.get('anchorMs')]
+    if not baskets or not link.get('anchorMs'):
+        return []
+    # The videos have real times and the plays the phone's: the first basket falls in the first video's first hour
+    # (or was put a little before it), which gives the hours between the two.
+    first = min(without_zone(e['at']) for e in baskets)
+    zone = (first - min(starts) + 300) // 3600 * 3600
+    passer = {e.get('linkedId'): e.get('playerId') for e in game['events'] if e.get('type') == 'assist'}
+    return [{'sec': without_zone(e['at']) - zone - link['anchorMs'] / 1000, 'team': e.get('team'),
+             'scorer': e.get('playerId'), 'passer': passer.get(e.get('id'))} for e in baskets]
+
+
+def who_by_baskets(events: list[dict], game: dict, link: dict, shirts: list[str]) -> dict[str, str]:
+    """code -> playerId for a finished game without check-in photos: whoever has the known baskets and assists at the
+    times the AI saw a code make them. Only the clear ones: the others stay unnamed for a person to pick."""
+    known, votes = known_baskets(game, link), {}
+
+    def vote(code, player, n):
+        if player and code and code != 'unknown':
+            votes[code, player] = votes.get((code, player), 0) + n
+
+    for i, e in enumerate(events):
+        side = team_key(e.get('team'))
+        if e['type'] not in MADE or side not in shirts:
+            continue
+        near = [b for b in known if b['team'] == shirts.index(side) and abs(b['sec'] - secs(e['t'])) <= 6]
+        if not near:
+            continue
+        b = min(near, key=lambda b: abs(b['sec'] - secs(e['t'])))
+        vote(e.get('player'), b['scorer'], 2)
+        if i + 1 < len(events) and events[i + 1]['type'] == 'assist':
+            vote(events[i + 1].get('player'), b['passer'], 1)
+    return {c: p for (c, p), n in votes.items()
+            if n >= 2 and all(n > m for (c2, p2), m in votes.items() if (c2 == c) != (p2 == p))}
+
+
+def with_names(events: list[dict], who: dict[str, str], names: dict[str, str], link_id: str) -> list[dict]:
+    """The plays for the app's checking screen: players instead of codes. A finished game has no draft to look the
+    codes up in. Each play says which of the game's videos it's in."""
+    def name(m):
+        return names.get(who.get(m[0]), 'someone')
+
+    return [{**e, 'code': e.get('player'), 'player': who.get(e.get('player'), 'unknown'), 'videoId': link_id,
+             'what': re.sub(r'\b[A-Z]+-\d+\b', name, str(e.get('what') or ''))} for e in events]
+
+
+# ---------------------------------------------------------------- the draft
 
 def build_draft(*, video_link_id: str, roster: dict, events: list[dict], gaps: list[dict], shirts: list[str],
                 created_at: str, model: str = MODEL) -> dict:

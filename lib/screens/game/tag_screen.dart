@@ -114,7 +114,8 @@ class _TagScreenState extends State<TagScreen> {
     setState(() => _job = job);
     if (!first || _undo.isNotEmpty) return;
     final log = TagLog(_store, g), left = log.toCheck(_ai(log)), from = widget.startSeconds ?? 0;
-    final next = left.where((s) => s.sec >= from).firstOrNull ?? left.firstOrNull;
+    bool after(AiTag s) => s.sec >= from && (widget.videoLinkId ?? s.part.id) == s.part.id;
+    final next = left.where(after).firstOrNull ?? left.firstOrNull;
     if (next == null) return;
     setState(() => _view = _View.check);
     _goTo(next);

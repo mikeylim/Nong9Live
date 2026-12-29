@@ -6,7 +6,7 @@ from typing import Protocol
 
 from pipeline import (CLIPS_PER_REQUEST, JobError, apply_recheck, build_draft, clip_window, describe_photos_prompt,
                       describe_video_prompt, made_shots, parse_json, plays_prompt, points_for, recheck_prompt,
-                      score_gaps, secs, side_shirts, youtube_id)
+                      score_gaps, secs, side_shirts, who_by_baskets, with_names, youtube_id)
 
 STEP_LABELS = {
     'roster': 'Getting to know the players',
@@ -25,6 +25,10 @@ class Storage(Protocol):
 
     def photos(self, game: dict) -> dict[str, list[tuple[str, bytes]]]:
         """Check-in photos of the game's players that day: playerId -> [(view, jpeg bytes)]."""
+        ...
+
+    def names(self) -> dict[str, str]:
+        """playerId -> name, for the plays people read in the app. Never sent to Gemini."""
         ...
 
 
@@ -68,9 +72,13 @@ def _photo_images(roster: dict, photos: dict[str, list[tuple[str, bytes]]]) -> l
 
 def run_step(job: dict, storage: Storage, model: Model, now_iso: str) -> dict:
     """Runs the job's current step and returns what to save: the next step's inputs and 'step'.
-    The last step returns {'draft': ..., 'step': 'done'}; 'usage' lists what each request cost."""
+    The last step returns {'draft': ..., 'step': 'done'}; 'usage' lists what each request cost.
+
+    A job with 'listOnly' is for a finished game: it only makes the list of rebounds, steals and blocks to check
+    (roster, then plays for each of the game's videos) and has no draft, so the game itself is never changed."""
     game = storage.game()
-    if (game.get('events') or []) and game.get('status') != 'draft':
+    list_only = bool(job.get('listOnly'))
+    if not list_only and (game.get('events') or []) and game.get('status') != 'draft':
         raise JobError('This game already has plays scored in the app, so the AI would mix with them.')
     videos = game.get('videos') or []
     link = next((v for v in videos if v.get('id') == job.get('videoId')), videos[0] if videos else None)
@@ -95,13 +103,17 @@ def run_step(job: dict, storage: Storage, model: Model, now_iso: str) -> dict:
         if not everyone:
             raise JobError('Pick who played on each team first, so the AI knows how many players to look for.')
         photos = _best_photos(storage.photos(game))
-        if all(photos.get(p) for p in everyone):
+        # In a list, one player a side can be without: they're the one who matches none of the others.
+        missing = {p for p in everyone if not photos.get(p)}
+        if all(sum(p in missing for p in side) <= (1 if list_only and len(side) > 1 else 0) for side in sides):
             # Everyone has a check-in photo: the AI learns who's who from the photos.
             codes = {p: f'{shirts[t].upper()}-{i + 1}' for t, side in enumerate(sides) for i, p in enumerate(side)}
             roster = {'known': {c: p for p, c in codes.items()}, 'photos': True}
             got = ask([*image_parts(_photo_images(roster, photos)),
-                       {'text': describe_photos_prompt(list(codes.values()))}])
+                       {'text': describe_photos_prompt([c for p, c in codes.items() if p not in missing])}])
             described = {d.get('id'): d for d in got.get('players', [])}
+            described |= {codes[p]: {'notes': 'no photo; the one in this shirt who is none of the others'}
+                          for p in missing}
             roster['teams'] = [{'shirt': shirts[t], 'players': [{**described.get(codes[p], {}), 'id': codes[p]}
                                                                   for p in side]} for t, side in enumerate(sides)]
         else:
@@ -118,12 +130,22 @@ def run_step(job: dict, storage: Storage, model: Model, now_iso: str) -> dict:
 
     roster = job.get('roster') or {}
     if step == 'plays':
+        cursor = int(job.get('cursor') or 0)
+        if list_only:
+            link = [v for v in videos if v.get('anchorMs')][cursor]
+            yid = youtube_id(link['url'])
         images = _photo_images(roster, _best_photos(storage.photos(game))) if roster.get('photos') else []
         got = ask([*image_parts(images), video_part(yid, fps=2),
                    {'text': plays_prompt(roster, inside, outside, to, photos=bool(images))}])
         events = [e for e in got.get('events', []) if isinstance(e, dict) and e.get('t') and e.get('type')]
         if not events:
             raise JobError('The AI found no plays in this video. Is it the right video?')
+        if list_only:
+            who = roster.get('known') or who_by_baskets(events, game, link, shirts)
+            done = (job.get('plays') or {}).get('events') or [] if cursor else []
+            more = cursor + 1 < sum(1 for v in videos if v.get('anchorMs'))
+            return {'plays': {'events': done + with_names(events, who, storage.names(), link['id']), 'calls': []},
+                    'step': 'plays' if more else 'done', 'cursor': cursor + 1, 'usage': usage}
         return {'plays': {'events': events, 'calls': got.get('score_calls_heard') or []},
                 'step': 'recheck', 'cursor': 0, 'answers': {}, 'usage': usage}
 

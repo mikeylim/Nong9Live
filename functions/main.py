@@ -61,6 +61,10 @@ class FirestoreStorage:
                 out.setdefault(meta['playerId'], []).append((meta.get('view', 'front'), base64.b64decode(photo.get('data'))))
         return out
 
+    def names(self) -> dict[str, str]:
+        players = (p.to_dict() for p in self.db.collection(f'crews/{self.crew}/players').stream())
+        return {p['id']: p.get('nickname') or p['name'] for p in players}
+
 
 @firestore.transactional
 def _claim(tx, ref) -> dict | None:
@@ -128,7 +132,8 @@ def run_ai_job(event: firestore_fn.Event[firestore_fn.Change[firestore_fn.Docume
         # Keeps the full play-by-play and the close-up answers for grading; the roster is copied into the draft.
         ref.update({**cost, 'state': 'done', 'step': 'done', 'message': None, 'roster': None})
         return
-    ref.update({**cost, **result, 'state': 'queued', 'message': None})  # queues the next step
+    # Queues the next step (a finished game's list has no draft step: it's done after the plays).
+    ref.update({**cost, **result, 'state': 'done' if result['step'] == 'done' else 'queued', 'message': None})
 
 
 @scheduler_fn.on_schedule(schedule='every 15 minutes', region='us-central1', timeout_sec=120)
