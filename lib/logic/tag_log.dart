@@ -4,7 +4,6 @@ import '../data/app_store.dart';
 import '../models/game.dart';
 import '../models/game_event.dart';
 import '../models/video_link.dart';
-import 'stats.dart';
 
 /// A finished game's rebounds, steals and blocks, tapped in while its video plays.
 class TagLog {
@@ -59,19 +58,4 @@ class TagLog {
   }
 
   static bool canTag(Game g) => g.isFinished && g.videos.any((v) => v.isSynced);
-
-  /// Every game that can be tagged, as they were played.
-  static List<Game> _all(AppStore store) => store.allGames.where(canTag).toList()
-    ..sort((a, b) => comparePlayed(a, store.gameDay(a.gameDayId), b, store.gameDay(b.gameDayId)));
-
-  static ({int done, int of}) progress(AppStore store) {
-    final all = _all(store);
-    return (done: all.where((g) => g.extrasTagged).length, of: all.length);
-  }
-
-  /// The next game still to do after [g], starting over at the first one. Null when they're all done.
-  static Game? next(AppStore store, Game g) {
-    final all = _all(store), at = all.indexWhere((x) => x.id == g.id);
-    return [...all.skip(at + 1), ...all.take(max(at, 0))].where((x) => !x.extrasTagged).firstOrNull;
-  }
 }

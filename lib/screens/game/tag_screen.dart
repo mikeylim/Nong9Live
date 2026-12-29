@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../../data/app_store.dart';
-import '../../logic/format.dart';
 import '../../logic/play_text.dart';
 import '../../logic/tag_log.dart';
 import '../../logic/youtube.dart';
@@ -20,7 +19,7 @@ import '../review/edit_teams.dart';
 import '../video/video_widgets.dart';
 
 /// Tag a finished game's rebounds, steals and blocks: the video keeps playing, and one tap on a player's button puts
-/// the play at that moment. Every tap is saved right away; the game counts once it's marked as done.
+/// the play at that moment. Every tap is saved right away. Done makes the game count and goes back to where it was opened.
 class TagScreen extends StatefulWidget {
   const TagScreen({
     super.key,
@@ -54,7 +53,7 @@ class _TagScreenState extends State<TagScreen> {
 
   static const _speeds = [1.0, 1.25, 1.5, 2.0];
 
-  /// Kept for the next game too.
+  /// Kept for the next game that's opened.
   static double _speed = 1;
 
   /// A video starts at normal speed, so [_speed] has to be set again once it plays.
@@ -186,14 +185,9 @@ class _TagScreenState extends State<TagScreen> {
       if (!ok || !mounted) return;
     }
     log.setDone(true);
+    toast(context, '${log.game.title} is done. Its rebounds, steals and blocks count now.');
+    Navigator.pop(context);
   }
-
-  void _openGame(Game g) => Navigator.pushReplacement(
-    context,
-    MaterialPageRoute(
-      builder: (_) => TagScreen(gameId: g.id, showVideo: widget.showVideo, videoTime: widget.videoTime),
-    ),
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -473,8 +467,6 @@ class _TagScreenState extends State<TagScreen> {
   Widget _bottom(TagLog log) {
     final g = log.game;
     final cs = Theme.of(context).colorScheme;
-    final p = TagLog.progress(_store);
-    final next = g.extrasTagged ? TagLog.next(_store, g) : null;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
@@ -490,7 +482,7 @@ class _TagScreenState extends State<TagScreen> {
                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                   ),
                   Text(
-                    '${p.done} of ${p.of} games tagged',
+                    g.extrasTagged ? 'Changes count right away' : 'Saved as you go',
                     style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5),
                   ),
                 ],
@@ -498,12 +490,6 @@ class _TagScreenState extends State<TagScreen> {
             ),
             if (!g.extrasTagged)
               FilledButton(style: _small, onPressed: () => _done(log), child: const Text('Done'))
-            else if (next != null)
-              FilledButton(
-                style: _small,
-                onPressed: () => _openGame(next),
-                child: Text('Next: ${next.gameDayId == g.gameDayId ? '' : '${_night(next)} '}${next.title}'),
-              )
             else
               FilledButton(style: _small, onPressed: () => Navigator.pop(context), child: const Text('Close')),
           ],
@@ -511,11 +497,6 @@ class _TagScreenState extends State<TagScreen> {
       ),
     );
   }
-
-  String _night(Game g) => switch (_store.gameDay(g.gameDayId)) {
-    final day? => formatDayShort(day.date),
-    null => '',
-  };
 }
 
 class _TagButton extends StatelessWidget {

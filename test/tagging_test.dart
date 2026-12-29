@@ -175,27 +175,39 @@ void main() {
       expect(stats.boxScore(g).scores, [4, 0], reason: 'the score is untouched');
     });
 
-    test('goes through the games in order, skipping finished ones and ones without a synced video', () {
-      final a = play(dec8, 1), b = play(dec8, 2), c = play(dec15, 1);
-      play(dec15, 2, synced: false);
-      expect(TagLog.progress(store), (done: 0, of: 3));
-      expect(TagLog.next(store, a)?.id, b.id);
-      TagLog(store, b).setDone(true);
-      expect(TagLog.next(store, a)?.id, c.id);
-      expect(TagLog.next(store, c)?.id, a.id, reason: 'starts over');
-      TagLog(store, a).setDone(true);
-      TagLog(store, c).setDone(true);
-      expect([TagLog.next(store, c), TagLog.progress(store).done], [null, 3]);
+    test('needs a finished game with a synced video', () {
+      expect([TagLog.canTag(play(dec8, 1)), TagLog.canTag(play(dec8, 2, synced: false))], [true, false]);
     });
 
     for (final (name, size) in [('a phone', const Size(360, 740)), ('a computer', const Size(1280, 760))]) {
-      testWidgets('on $name: tap, undo, delete, done, next game', (tester) async {
+      testWidgets('on $name: tap, undo, delete, then Done goes back', (tester) async {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
-        final g = play(dec8, 1), next = play(dec15, 1), log = TagLog(store, g);
+        final g = play(dec8, 1), empty = play(dec15, 1), log = TagLog(store, g);
         double? time;
-        await tester.pumpWidget(host(TagScreen(gameId: g.id, showVideo: false, videoTime: () => time)));
+        await tester.pumpWidget(
+          host(
+            Scaffold(
+              body: Builder(
+                builder: (context) => Column(
+                  children: [
+                    for (final x in [g, empty])
+                      TextButton(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => TagScreen(gameId: x.id, showVideo: false, videoTime: () => time),
+                          ),
+                        ),
+                        child: Text(x == g ? 'open' : 'open empty'),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
         Finder button(String who, EventType t) => find.byKey(ValueKey('${p[who]!.id}-${t.name}'));
         Future<void> tapOn(Finder f) async {
           await tester.ensureVisible(f);
@@ -203,6 +215,7 @@ void main() {
           await tester.pumpAndSettle();
         }
 
+        await tapOn(find.text('open'));
         await tapOn(button('Jay', EventType.rebound));
         expect(log.tags, isEmpty);
         expect(find.textContaining('Play the video first'), findsOneWidget);
@@ -229,18 +242,24 @@ void main() {
         expect([for (final e in log.tags) e.type], [EventType.rebound]);
 
         expect(g.extrasTagged, isFalse);
-        expect(find.text('0 of 2 games tagged'), findsOneWidget);
         await tapOn(find.text('Done'));
         expect(g.extrasTagged, isTrue);
-        expect(find.text('1 of 2 games tagged'), findsOneWidget);
-        await tapOn(find.text('Next: Dec 15 Game 1'));
-        expect(tester.widget<TagScreen>(find.byType(TagScreen)).gameId, next.id);
+        expect(find.byType(TagScreen), findsNothing, reason: 'back where it was opened');
+        expect(find.textContaining('Game 1 is done'), findsOneWidget);
+
+        // Opened again: it stays done, and there's nothing pushing on to another game.
+        await tapOn(find.text('open'));
+        expect(find.text('Done'), findsNothing);
+        await tapOn(find.text('Close'));
+        expect([find.byType(TagScreen).evaluate().length, g.extrasTagged], [0, true]);
 
         // Nothing tagged: asks before everyone gets a 0.
+        await tapOn(find.text('open empty'));
         await tapOn(find.text('Done'));
         expect(find.text('Nothing tagged yet'), findsOneWidget);
         await tapOn(find.text('Cancel'));
-        expect(next.extrasTagged, isFalse);
+        expect(empty.extrasTagged, isFalse);
+        expect(find.byType(TagScreen), findsOneWidget);
       });
     }
   });

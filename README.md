@@ -64,9 +64,10 @@ MVP), and all stats recalculate.
   Single-game records list everyone who is tied.
 - **Rebounds, steals and blocks** are added from the video after the game: open
   a game's menu (⋮) → *Tag rebounds, steals & blocks*, press play, and tap a
-  player's REB, STL or BLK button as it happens. A game counts once you tap
-  **Done**, and averages only use the games that are done. They're hidden
-  everywhere until you turn them on in Settings.
+  player's REB, STL or BLK button as it happens. Tap **Done** when
+  you've finished that game: it counts from then on, and averages only use the
+  games that are done. They're hidden everywhere until you turn them on in
+  Settings.
 
 ### Ref mode
 
