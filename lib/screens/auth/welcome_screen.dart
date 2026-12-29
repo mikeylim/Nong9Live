@@ -409,13 +409,14 @@ class _HomeTipCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final steps = switch (tip) {
       HomeTip.addToHome => const [
-        'Tap the Share button (on newer iPhones it may be under ⋯).',
-        'Choose Add to Home Screen, then Add.',
+        // iOS 27 keeps Share in the page menu; iOS 26 had it there or behind ⋯, older ones in the toolbar.
+        'Tap the lines icon at the left of the address bar, then Share. No lines icon? Look for Share or ⋯.',
+        'Scroll down, tap Add to Home Screen, then Add.',
         'Open Nong9 Live from your home screen and join there.',
       ],
       HomeTip.openInSafari => const [
         'Open this page in Safari: look for ⋯, Share or a compass button.',
-        'In Safari, tap Share, then Add to Home Screen.',
+        'In Safari, tap the lines icon at the left of the address bar, then Share, then Add to Home Screen.',
         'Open Nong9 Live from your home screen and join there.',
       ],
     };

@@ -68,7 +68,8 @@ void main() {
     testWidgets('iPhones are told to add the icon before joining', (tester) async {
       await pump(tester, code: 'ABC234', tip: HomeTip.addToHome);
       expect(find.text('On an iPhone? Do this first'), findsOneWidget);
-      expect(find.textContaining('Choose Add to Home Screen'), findsOneWidget);
+      expect(find.textContaining('lines icon at the left of the address bar'), findsOneWidget);
+      expect(find.textContaining('tap Add to Home Screen'), findsOneWidget);
       expect(find.text('Join crew'), findsOneWidget);
       await pump(tester, code: 'ABC234', tip: HomeTip.openInSafari);
       await tester.pump();
