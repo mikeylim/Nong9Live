@@ -69,8 +69,8 @@ class GameScoreCard extends StatelessWidget {
                     Text('MVP ', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: cs.onSurfaceVariant)),
                     Expanded(
                       child: Text(
-                        '${mvp.displayName} · ${mvpLine.pts} PTS · '
-                        '${mvpLine.hasExtras ? '${mvpLine.reb} REB · ' : ''}${mvpLine.ast} AST',
+                        '${mvp.displayName} · ${mvpLine.pts} PTS · ${mvpLine.ast} AST'
+                        '${mvpLine.hasExtras ? ' · ${mvpLine.reb} REB' : ''}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),

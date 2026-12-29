@@ -293,8 +293,8 @@ class GameDayScreen extends StatelessWidget {
               subtitle: Builder(
                 builder: (_) {
                   final l = totals[mvp.id]!;
-                  final reb = extras ? '${l.reb} REB · ' : '';
-                  return Text('${l.wins}-${l.losses} · ${l.pts} PTS · $reb${l.ast} AST');
+                  final reb = extras ? ' · ${l.reb} REB' : '';
+                  return Text('${l.wins}-${l.losses} · ${l.pts} PTS · ${l.ast} AST$reb');
                 },
               ),
               trailing: const Text('👑', style: TextStyle(fontSize: 26)),
@@ -307,8 +307,8 @@ class GameDayScreen extends StatelessWidget {
         children: [
           leader('PTS', '🏀', (l) => l.pts),
           const SizedBox(width: 8),
-          if (extras) ...[leader('REB', '🧲', (l) => l.reb), const SizedBox(width: 8)],
           leader('AST', '🎯', (l) => l.ast),
+          if (extras) ...[const SizedBox(width: 8), leader('REB', '🧲', (l) => l.reb)],
         ],
       ),
       const SizedBox(height: 10),
@@ -366,8 +366,8 @@ class GameDayScreen extends StatelessWidget {
     final mvp = store.player(stats.dayMvp(day.id));
     if (mvp != null) {
       final l = stats.dayTotals(day.id)[mvp.id]!;
-      final reb = stats.dayExtras(day.id) ? '${l.reb} reb, ' : '';
-      b.writeln('👑 Day MVP: ${mvp.displayName} (${l.pts} pts, $reb${l.ast} ast, ${l.wins}-${l.losses})');
+      final reb = stats.dayExtras(day.id) ? ', ${l.reb} reb' : '';
+      b.writeln('👑 Day MVP: ${mvp.displayName} (${l.pts} pts, ${l.ast} ast$reb, ${l.wins}-${l.losses})');
     }
     for (final g in store.gamesFor(day.id)) {
       for (final v in g.videos) {
@@ -516,8 +516,8 @@ class _DayLeaderTableState extends State<DayLeaderTable> {
                 Expanded(child: Text('PLAYER', style: headStyle(false))),
                 head(DayLeaderSort.record, w),
                 head(DayLeaderSort.points, w),
-                if (extras) head(DayLeaderSort.rebounds, w),
                 head(DayLeaderSort.assists, w),
+                if (extras) head(DayLeaderSort.rebounds, w),
               ],
             ),
           ),
@@ -541,8 +541,8 @@ class _DayLeaderTableState extends State<DayLeaderTable> {
                     for (final (s, text) in [
                       (DayLeaderSort.record, '${e.value.wins}-${e.value.losses}'),
                       (DayLeaderSort.points, '${e.value.pts}'),
-                      if (extras) (DayLeaderSort.rebounds, '${e.value.reb}'),
                       (DayLeaderSort.assists, '${e.value.ast}'),
+                      if (extras) (DayLeaderSort.rebounds, '${e.value.reb}'),
                     ])
                       SizedBox(
                         width: w,

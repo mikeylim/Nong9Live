@@ -298,8 +298,8 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
       if (streak != null && streak.startsWith('W') && streak != 'W1') ('🔥', '$streak streak'),
       if (streak != null && streak.startsWith('L') && streak != 'L1') ('🥶', '$streak skid'),
       if (high((x) => x.pts) > 0) ('🏀', 'High ${high((x) => x.pts)} pts'),
-      if (high((x) => x.reb) > 0) ('🧲', 'High ${high((x) => x.reb)} reb'),
       if (high((x) => x.ast) > 0) ('🎯', 'High ${high((x) => x.ast)} ast'),
+      if (high((x) => x.reb) > 0) ('🧲', 'High ${high((x) => x.reb)} reb'),
       if (l.airballs > 0) ('💨', '${l.airballs} airball${l.airballs == 1 ? '' : 's'}'),
     ];
     return Wrap(
@@ -818,24 +818,24 @@ class _GameLogRow extends StatelessWidget {
                     text: ' pts  ',
                     style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                   ),
+                  TextSpan(
+                    text: '${l.ast}',
+                    style: scoreStyle(17, weight: FontWeight.w800),
+                  ),
+                  TextSpan(
+                    text: l.hasExtras ? ' ast  ' : ' ast',
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  ),
                   if (l.hasExtras) ...[
                     TextSpan(
                       text: '${l.reb}',
                       style: scoreStyle(17, weight: FontWeight.w800),
                     ),
                     TextSpan(
-                      text: ' reb  ',
+                      text: ' reb',
                       style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                     ),
                   ],
-                  TextSpan(
-                    text: '${l.ast}',
-                    style: scoreStyle(17, weight: FontWeight.w800),
-                  ),
-                  TextSpan(
-                    text: ' ast',
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                  ),
                 ],
               ),
             ),

@@ -196,7 +196,7 @@ void main() {
       store.saveSettings();
       final bo = stats.career(p['Bo']!.id);
       expect([bo.reb, bo.stl, bo.blk, stats.boxScore(g).mvpId], [40, 1, 1, p['Bo']!.id]);
-      expect(stats.records().map((r) => r.label), containsAll(['Most rebounds', 'Most steals', 'Most blocks']));
+      expect(stats.records().map((r) => r.label), containsAllInOrder(['Most points', 'Most assists', 'Most threes', 'Most rebounds', 'Most steals', 'Most blocks']));
     });
 
     test('the setting is shared with the crew; older apps leave it alone', () {
@@ -221,8 +221,20 @@ void main() {
         await open(tester, TeamScreen(teamId: t['Dark']!.id));
         expect(find.textContaining('RPG'), some);
         expect(find.textContaining('REB'), some);
+        if (on) expect(find.textContaining(RegExp(r'PPG · .* APG · .* RPG')), findsWidgets);
         await open(tester, GameDayScreen(dayId: dec15.id));
         expect(find.textContaining('REB'), some);
+        if (on) {
+          expect(find.textContaining(RegExp(r'PTS · .* AST · .* REB')), findsWidgets);
+          expect(find.textContaining(RegExp(r'REB · .* AST')), findsNothing);
+          for (final labels in [
+            ['🏀 PTS', '🎯 AST', '🧲 REB'],
+            ['W-L', 'PTS', 'AST', 'REB'],
+          ]) {
+            final at = [for (final s in labels) tester.getCenter(find.text(s).first).dx];
+            expect(at, [...at]..sort(), reason: '$labels');
+          }
+        }
         await open(tester, const StatsScreen());
         expect(find.text('Most rebounds'), some);
         await open(tester, const PlayersScreen());

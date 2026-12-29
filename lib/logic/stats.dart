@@ -681,8 +681,8 @@ class StatsEngine {
   List<GameRecord> records({StatsRange range = StatsRange.allTime, DateTime? now}) {
     final defs = <(String, String, int Function(StatLine))>[
       ('Most points', '🏀', (l) => l.pts),
-      ('Most threes', '🔥', (l) => l.outM),
       ('Most assists', '🎯', (l) => l.ast),
+      ('Most threes', '🔥', (l) => l.outM),
       if (store.settings.trackExtras) ...[
         ('Most rebounds', '🧲', (l) => l.reb),
         ('Most steals', '🥷', (l) => l.stl),

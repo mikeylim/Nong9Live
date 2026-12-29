@@ -718,6 +718,7 @@ class _PlayerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = line;
     final pf = l?.pf ?? 0;
+    final extras = context.read<AppStore>().settings.trackExtras;
     return Material(
       color: AppColors.courtCard,
       borderRadius: BorderRadius.circular(16),
@@ -774,18 +775,18 @@ class _PlayerTile extends StatelessWidget {
                             style: const TextStyle(color: AppColors.orange, fontWeight: FontWeight.w900),
                           ),
                           const TextSpan(text: 'p  '),
-                          if (context.read<AppStore>().settings.trackExtras) ...[
-                            TextSpan(
-                              text: '${l?.reb ?? 0}',
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
-                            ),
-                            const TextSpan(text: 'r  '),
-                          ],
                           TextSpan(
                             text: '${l?.ast ?? 0}',
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
                           ),
-                          const TextSpan(text: 'a'),
+                          TextSpan(text: extras ? 'a  ' : 'a'),
+                          if (extras) ...[
+                            TextSpan(
+                              text: '${l?.reb ?? 0}',
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                            ),
+                            const TextSpan(text: 'r'),
+                          ],
                         ],
                       ),
                       style: const TextStyle(fontSize: 13, color: Colors.white54, fontFamily: displayFont),
@@ -1019,7 +1020,7 @@ class _ActionSheet extends StatelessWidget {
                         Text(
                           l == null
                               ? 'Not credited to a player'
-                              : '${l.pts} PTS · ${extras ? '${l.reb} REB · ' : ''}${l.ast} AST · ${l.pf} PF',
+                              : '${l.pts} PTS · ${l.ast} AST · ${extras ? '${l.reb} REB · ' : ''}${l.pf} PF',
                           style: const TextStyle(color: Colors.white60, fontWeight: FontWeight.w600),
                         ),
                       ],
@@ -1045,8 +1046,8 @@ class _ActionSheet extends StatelessWidget {
             if (p != null && extras)
               Row(
                 children: [
-                  btn(_Act.rebound, 'REB', 'REBOUND', const Color(0xFF60A5FA)),
                   btn(_Act.assist, 'AST', 'ASSIST', const Color(0xFF60A5FA)),
+                  btn(_Act.rebound, 'REB', 'REBOUND', const Color(0xFF60A5FA)),
                   btn(_Act.steal, 'STL', 'STEAL', const Color(0xFFA78BFA)),
                   btn(_Act.block, 'BLK', 'BLOCK', const Color(0xFFA78BFA)),
                 ],

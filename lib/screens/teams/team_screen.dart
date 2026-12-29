@@ -127,8 +127,8 @@ class TeamScreen extends StatelessWidget {
                             line == null || line.gp == 0
                                 ? 'No team games yet'
                                 : '${line.gp} GP · ${formatAvg(line.per(line.pts))} PPG · '
-                                      '${line.hasExtras ? '${formatAvg(line.perTagged(line.reb))} RPG · ' : ''}'
-                                      '${formatAvg(line.per(line.ast))} APG',
+                                      '${formatAvg(line.per(line.ast))} APG'
+                                      '${line.hasExtras ? ' · ${formatAvg(line.perTagged(line.reb))} RPG' : ''}',
                           ),
                         );
                       },
