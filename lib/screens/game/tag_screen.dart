@@ -215,8 +215,16 @@ class _TagScreenState extends State<TagScreen> {
     }
   }
 
-  /// Says what [s] was: [playerId]'s, or nobody's (it doesn't count). Then on to the next one.
-  void _answer(TagLog log, AiTag s, {String? playerId, EventType? type, bool stay = false}) {
+  /// On to the next play in the list, or to what's left after the last one.
+  void _next(List<AiTag> ai, int i) {
+    if (i + 1 < ai.length) return _goTo(ai[i + 1]);
+    unawaited(_yt?.pauseVideo());
+    setState(() => _current = null);
+  }
+
+  /// Says what [s] was: [playerId]'s, or nobody's (it doesn't count). It stays up, so the answer can be seen and
+  /// changed.
+  void _answer(TagLog log, AiTag s, {String? playerId, EventType? type}) {
     unawaited(HapticFeedback.selectionClick());
     final ai = _ai(log), before = log.tagsFor(ai)[s.id], wasOut = log.game.aiTagsLeftOut.contains(s.id);
     if (playerId == null) {
@@ -225,8 +233,9 @@ class _TagScreenState extends State<TagScreen> {
       log.keep(s, playerId, type ?? _type ?? before?.type ?? s.type, tag: before);
     }
     final kept = log.tags.where((e) => e.id == s.id).firstOrNull;
-    setState(
-      () => _undo.add((
+    setState(() {
+      _type = null;
+      _undo.add((
         label: kept == null ? '${formatVideoTime(s.sec)} left out' : _labelOf(log, kept),
         id: s.id,
         back: () {
@@ -236,17 +245,8 @@ class _TagScreenState extends State<TagScreen> {
           _view = _View.check;
           _goTo(s);
         },
-      )),
-    );
-    if (stay) return;
-    final left = log.toCheck(ai);
-    final next = left.where((x) => ai.indexOf(x) > ai.indexOf(s)).firstOrNull ?? left.firstOrNull;
-    if (next != null) {
-      _goTo(next);
-    } else {
-      unawaited(_yt?.pauseVideo());
-      setState(() => _current = null);
-    }
+      ));
+    });
   }
 
   Future<void> _skip(double seconds) async {
@@ -564,7 +564,7 @@ class _TagScreenState extends State<TagScreen> {
         onSelectionChanged: (t) {
           // Already answered: only what it was changes.
           if (tag?.playerId case final who?) {
-            _answer(log, s, playerId: who, type: t.first, stay: true);
+            _answer(log, s, playerId: who, type: t.first);
           } else {
             setState(() => _type = t.first);
           }
@@ -602,31 +602,47 @@ class _TagScreenState extends State<TagScreen> {
       Row(
         children: [
           Expanded(
+            flex: 3,
             child: OutlinedButton.icon(
               style: _wide,
               icon: const Icon(Icons.replay_rounded, size: 18),
-              label: Text(_started ? 'Watch again' : 'Watch'),
+              label: const Text('Watch'),
               onPressed: () => _playFrom(s.part, max(0, s.sec - _lead).toDouble()),
             ),
           ),
           const SizedBox(width: 8),
           Expanded(
+            flex: 4,
             child: OutlinedButton.icon(
-              style: _wide,
-              icon: Icon(out ? Icons.check_rounded : Icons.close_rounded, size: 18),
+              style: out ? _wide.merge(_picked) : _wide,
+              icon: out ? const Icon(Icons.check_rounded, size: 18) : null,
               label: Text(out ? 'Left out' : "Doesn't count"),
               onPressed: () => _answer(log, s),
             ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 3,
+            // Moving on without an answer leaves the play unchecked, so it doesn't look like "yes, the AI is right".
+            child: tag != null || out
+                ? FilledButton(style: _wide, onPressed: () => _next(ai, i), child: const Text('Next'))
+                : OutlinedButton(style: _wide, onPressed: () => _next(ai, i), child: const Text('Skip')),
           ),
         ],
       ),
     ];
   }
 
-  static final _wide = OutlinedButton.styleFrom(
-    minimumSize: const Size(0, 42),
-    padding: const EdgeInsets.symmetric(horizontal: 8),
+  static const _wide = ButtonStyle(
+    minimumSize: WidgetStatePropertyAll(Size(0, 42)),
+    padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6)),
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  );
+
+  /// The answer, like the player who was picked.
+  static final _picked = OutlinedButton.styleFrom(
+    backgroundColor: AppColors.orange.withValues(alpha: 0.28),
+    side: const BorderSide(color: AppColors.orange, width: 1.5),
   );
 
   Widget _sideName(TeamSide side) => Padding(

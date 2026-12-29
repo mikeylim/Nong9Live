@@ -405,11 +405,23 @@ void main() {
         expect(find.textContaining('first to catch the ball', findRichText: true), findsOneWidget);
         expect(tagged(), isEmpty, reason: 'nothing counts before somebody says so');
 
-        await tapOn(who('Chris')); // the AI was right
+        // Skipping isn't an answer, and answering a later one doesn't go back to it.
+        await tapOn(find.text('Skip'));
         expect(find.text('AI: defensive rebound and long pass to Danny'), findsOneWidget);
         await tapOn(who('Danny')); // a teammate
+        expect(find.text('1:56  2 of 4', findRichText: true), findsOneWidget, reason: 'stays, to see and change it');
+        expect(find.descendant(of: who('Danny'), matching: find.byIcon(Icons.check_rounded)), findsOneWidget);
+        expect(find.text('To check · 3'), findsOneWidget);
+        await tapOn(find.text('Next'));
         await tapOn(find.text('Rebound')); // not a steal
         await tapOn(who('Sam'));
+        await tapOn(find.byTooltip('The one before'));
+        await tapOn(find.byTooltip('The one before'));
+        await tapOn(who('Chris')); // the AI was right
+        await tapOn(find.text('Next'));
+        await tapOn(find.text('Next'));
+        await tapOn(find.text('Next'));
+        expect(find.text('3:10  4 of 4', findRichText: true), findsOneWidget);
         expect(tagged(), [
           ('Chris', EventType.rebound, 40),
           ('Danny', EventType.rebound, 116),
@@ -422,18 +434,33 @@ void main() {
         await tapOn(find.text('Cancel'));
         expect(g.extrasTagged, isFalse);
 
+        // Past the last one with one left: says so instead of jumping back.
+        await tapOn(find.text('Skip'));
+        expect(find.text('1 left to check'), findsOneWidget);
+        await tapOn(find.text('Carry on'));
         await tapOn(find.text("Doesn't count"));
-        expect(find.text("That's everything the AI saw"), findsOneWidget);
+        expect(find.text('Left out'), findsOneWidget);
         expect(find.text('All checked'), findsOneWidget);
+        await tapOn(find.text('Next'));
+        expect(find.text("That's everything the AI saw"), findsOneWidget);
 
         await tapOn(find.byTooltip('Undo'));
         expect(find.text('3:10  4 of 4', findRichText: true), findsOneWidget);
         expect(find.text('To check · 1'), findsOneWidget);
         await tapOn(find.byTooltip('Undo'));
-        expect(tagged(), hasLength(2));
+        expect(find.text('0:40  1 of 4', findRichText: true), findsOneWidget);
+        await tapOn(find.byTooltip('Undo'));
+        expect(tagged(), [('Danny', EventType.rebound, 116)]);
         expect(find.text('2:07  3 of 4', findRichText: true), findsOneWidget);
         await tapOn(who('Sam'));
+        await tapOn(find.text('Next'));
         await tapOn(find.text("Doesn't count"));
+        await tapOn(find.text('Next'));
+        await tapOn(find.text('Carry on'));
+        await tapOn(who('Chris'));
+        for (var i = 0; i < 4; i++) {
+          await tapOn(find.text('Next'));
+        }
 
         // Looking back at one, and changing only what it was.
         await tapOn(find.text('Look back'));
