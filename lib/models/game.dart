@@ -181,6 +181,7 @@ class Game {
     this.mvpOverrideId,
     List<VideoLink>? videos,
     this.aiDraft,
+    this.extrasTagged = false,
   })  : createdAt = createdAt ?? DateTime.now(),
         videos = videos ?? <VideoLink>[];
 
@@ -206,6 +207,10 @@ class Game {
 
   /// The AI's play-by-play from [videos], while (and after) it's reviewed.
   AiDraft? aiDraft;
+
+  /// Someone went through the whole game for rebounds, steals and blocks. Until then it's left out of those stats:
+  /// "nobody looked" isn't the same as "none".
+  bool extrasTagged;
 
   bool get isLive => status == GameStatus.live;
   bool get isDraft => status == GameStatus.draft;
@@ -255,6 +260,7 @@ class Game {
         'mvpOverrideId': mvpOverrideId,
         if (videos.isNotEmpty) 'videos': videos.map((v) => v.toJson()).toList(),
         if (aiDraft != null) 'aiDraft': aiDraft!.toJson(),
+        if (extrasTagged) 'extrasTagged': true,
       };
 
   factory Game.fromJson(Map<String, dynamic> j) => Game(
@@ -276,5 +282,6 @@ class Game {
             .map((v) => VideoLink.fromJson((v as Map).cast<String, dynamic>()))
             .toList(),
         aiDraft: j['aiDraft'] is Map ? AiDraft.fromJson((j['aiDraft'] as Map).cast<String, dynamic>()) : null,
+        extrasTagged: j['extrasTagged'] as bool? ?? false,
       );
 }

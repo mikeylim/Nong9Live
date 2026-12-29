@@ -237,7 +237,7 @@ class GameDayScreen extends StatelessWidget {
   List<Widget> _dayLeaders(BuildContext context, AppStore store, StatsEngine stats, GameDay day) {
     final totals = stats.dayTotals(day.id);
     final mvp = store.player(stats.dayMvp(day.id));
-    final extras = store.settings.trackExtras;
+    final extras = stats.dayExtras(day.id);
     final cs = Theme.of(context).colorScheme;
     void open(Player p) =>
         Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerDetailScreen(playerId: p.id)));
@@ -318,6 +318,7 @@ class GameDayScreen extends StatelessWidget {
             if (store.player(e.key) != null) e.key: e.value,
         },
         store: store,
+        extras: extras,
         onOpen: open,
       ),
     ];
@@ -365,7 +366,7 @@ class GameDayScreen extends StatelessWidget {
     final mvp = store.player(stats.dayMvp(day.id));
     if (mvp != null) {
       final l = stats.dayTotals(day.id)[mvp.id]!;
-      final reb = store.settings.trackExtras ? '${l.reb} reb, ' : '';
+      final reb = stats.dayExtras(day.id) ? '${l.reb} reb, ' : '';
       b.writeln('👑 Day MVP: ${mvp.displayName} (${l.pts} pts, $reb${l.ast} ast, ${l.wins}-${l.losses})');
     }
     for (final g in store.gamesFor(day.id)) {
@@ -427,12 +428,21 @@ enum DayLeaderSort {
   final String label;
 }
 
-/// Everyone who played that day: W-L, points and assists (and rebounds when the crew tracks them). Tap a column to sort by it (most first).
+/// Everyone who played that day: W-L, points and assists (and rebounds when every game was tagged for them). Tap a column to sort by it (most first).
 class DayLeaderTable extends StatefulWidget {
-  const DayLeaderTable({super.key, required this.totals, required this.store, required this.onOpen});
+  const DayLeaderTable({
+    super.key,
+    required this.totals,
+    required this.store,
+    required this.onOpen,
+    this.extras = false,
+  });
   final Map<String, StatLine> totals;
   final AppStore store;
   final void Function(Player) onOpen;
+
+  /// Whether there's a rebounds column.
+  final bool extras;
 
   @override
   State<DayLeaderTable> createState() => _DayLeaderTableState();
@@ -462,7 +472,7 @@ class _DayLeaderTableState extends State<DayLeaderTable> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final extras = widget.store.settings.trackExtras;
+    final extras = widget.extras;
     if (!extras && _sort == DayLeaderSort.rebounds) _sort = DayLeaderSort.record;
     final rows = widget.totals.entries.toList()..sort(_compare);
     final w = extras ? 48.0 : 54.0;

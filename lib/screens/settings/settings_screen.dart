@@ -219,7 +219,7 @@ class SettingsScreen extends StatelessWidget {
               child: SwitchListTile(
                 secondary: const Icon(Icons.query_stats_rounded),
                 title: const Text('Rebounds, steals & blocks', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Track and show them everywhere, for the whole crew'),
+                subtitle: const Text('Show them everywhere, for the whole crew. Only games that were tagged for them count.'),
                 value: s.trackExtras,
                 onChanged: (v) {
                   s.trackExtras = v;

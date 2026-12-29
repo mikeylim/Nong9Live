@@ -50,7 +50,7 @@ class _PlayersScreenState extends State<PlayersScreen> {
     if (stat == null) return [(null, players)];
     final minGames = stat.isTotal ? 1 : store.settings.minGamesForLeaders;
     // Like the leaderboards: too few games to qualify goes after everyone who does, no games goes last.
-    int tier(StatLine l) => l.gp == 0 ? 2 : (l.gp < minGames ? 1 : 0);
+    int tier(StatLine l) => stat.gamesIn(l) == 0 ? 2 : (stat.gamesIn(l) < minGames ? 1 : 0);
     final lines = {for (final p in players) p.id: stats.career(p.id)};
     final sorted = [...players]
       ..sort((a, b) {
@@ -85,7 +85,7 @@ class _PlayersScreenState extends State<PlayersScreen> {
     final sorts = _sorts(extras: store.settings.trackExtras);
     if (!sorts.contains(_sort)) _sort = _byName;
     final stat = _sort.$2;
-    final someUnder = stat != null && !stat.isTotal && players.any((p) => stats.career(p.id).gp < minGames);
+    final someUnder = stat != null && !stat.isTotal && players.any((p) => stat.gamesIn(stats.career(p.id)) < minGames);
 
     return Scaffold(
       appBar: AppBar(
@@ -187,7 +187,7 @@ class _PlayersScreenState extends State<PlayersScreen> {
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
                       child: Text(
-                        'Players with fewer than $minGames games come last.',
+                        'Players with fewer than $minGames ${stat.isExtra ? 'tagged ' : ''}games come last.',
                         style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                       ),
                     ),

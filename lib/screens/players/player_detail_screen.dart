@@ -223,14 +223,23 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
 
   /// Rows of three: totals and record, averages, then the baskets.
   Widget _statGrid(StatsEngine stats, StatLine l, {required bool extras}) {
-    String place(double Function(StatLine) value) => switch (stats.rank(widget.playerId, value, range: _range)) {
-      (final n, final of) => '${ordinal(n)} of $of',
-      null => 'not ranked yet',
-    };
+    String place(double Function(StatLine) value, {bool tagged = false}) =>
+        switch (stats.rank(widget.playerId, value, range: _range, tagged: tagged)) {
+          (final n, final of) => '${ordinal(n)} of $of',
+          null => 'not ranked yet',
+        };
     StatBox total(String label, int Function(StatLine) of, {bool highlight = false}) =>
         StatBox(label: label, value: '${of(l)}', sub: place((x) => of(x).toDouble()), highlight: highlight);
     StatBox average(String label, int Function(StatLine) of) =>
         StatBox(label: label, value: formatAvg(l.per(of(l))), sub: place((x) => x.per(of(x))));
+    // Rebounds, steals and blocks: over the games tagged for them.
+    StatBox tagged(String label, int Function(StatLine) of) => l.hasExtras
+        ? StatBox(
+            label: label,
+            value: formatAvg(l.perTagged(of(l))),
+            sub: place((x) => x.perTagged(of(x)), tagged: true),
+          )
+        : StatBox(label: label, value: '–', sub: 'not tagged yet');
     // Percentages mean nothing until misses are logged too: with only makes they'd all read 100%.
     final misses = l.fga > l.fgm || l.fta > l.ftm;
     final boxes = [
@@ -245,9 +254,9 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
       average('APG', (x) => x.ast),
       average('Created', (x) => x.created),
       if (extras) ...[
-        average('RPG', (x) => x.reb),
-        average('SPG', (x) => x.stl),
-        average('BPG', (x) => x.blk),
+        tagged('RPG', (x) => x.reb),
+        tagged('SPG', (x) => x.stl),
+        tagged('BPG', (x) => x.blk),
       ],
       StatBox(label: '2PM', value: '${l.inM}', sub: 'twos made'),
       StatBox(label: '3PM', value: '${l.outM}', sub: 'threes made'),
@@ -275,7 +284,8 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
           child: Text(
-            'Created: own points plus points scored off their passes, per game.',
+            'Created: own points plus points scored off their passes, per game.'
+            '${extras && l.hasExtras && l.gpTagged < l.gp ? ' Rebounds, steals and blocks: from the ${l.gpTagged} of ${l.gp} games tagged for them.' : ''}',
             style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ),
@@ -557,7 +567,10 @@ class _PlayStyleCard extends StatelessWidget {
         ),
       );
     }
-    final axes = styles.axes;
+    final axes = [
+      for (final a in styles.axes)
+        if (s.levels.containsKey(a)) a,
+    ];
     RadarDataSet bound(double v) => RadarDataSet(
       dataEntries: [for (final _ in axes) RadarEntry(value: v)],
       fillColor: Colors.transparent,
@@ -805,7 +818,7 @@ class _GameLogRow extends StatelessWidget {
                     text: ' pts  ',
                     style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                   ),
-                  if (context.read<AppStore>().settings.trackExtras) ...[
+                  if (l.hasExtras) ...[
                     TextSpan(
                       text: '${l.reb}',
                       style: scoreStyle(17, weight: FontWeight.w800),

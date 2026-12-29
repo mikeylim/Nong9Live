@@ -183,6 +183,9 @@ void main() {
       log
         ..log(p['Bo'], EventType.steal)
         ..log(p['Bo'], EventType.block);
+      for (final x in store.gamesFor(dec15.id)) {
+        store.saveGame(x..extrasTagged = true);
+      }
     });
 
     test('stay out of the stats and MVPs until turned on, and nothing is lost', () {

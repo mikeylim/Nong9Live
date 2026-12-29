@@ -27,8 +27,8 @@ enum StyleAxis {
     passing => l.per(l.ast),
     offPass => l.per(l.assisted),
     solo => l.per(l.solo),
-    rebounding => l.per(l.reb),
-    defense => l.per(l.stl + l.blk),
+    rebounding => l.perTagged(l.reb),
+    defense => l.perTagged(l.stl + l.blk),
   };
 }
 
@@ -43,7 +43,8 @@ class PlayStyle {
   const PlayStyle({required this.line, required this.levels, required this.leads, required this.tags});
   final StatLine line;
 
-  /// 0..10 on each axis, where 10 is the best in the crew.
+  /// 0..10 on each axis, where 10 is the best in the crew. Rebounds and defense are missing until enough of the
+  /// player's games are tagged for them.
   final Map<StyleAxis, double> levels;
 
   /// The axes this player leads the crew in.
@@ -66,7 +67,7 @@ class CrewStyles {
       if (l.gp >= minGames) _lines[p.id] = l;
     }
     for (final a in axes) {
-      _best[a] = _lines.values.fold(0.0, (m, l) => a.valueOf(l) > m ? a.valueOf(l) : m);
+      _best[a] = _rated(a).fold(0.0, (m, l) => a.valueOf(l) > m ? a.valueOf(l) : m);
     }
   }
 
@@ -76,20 +77,26 @@ class CrewStyles {
   final _lines = <String, StatLine>{};
   final _best = <StyleAxis, double>{};
 
+  bool _counts(StyleAxis a, StatLine l) => !a.isExtra || l.gpTagged >= minGames;
+  Iterable<StatLine> _rated(StyleAxis a) => _lines.values.where((l) => _counts(a, l));
+
   double _level(StyleAxis a, StatLine l) => _best[a] == 0 ? 0 : 10 * a.valueOf(l) / _best[a]!;
 
   /// 1 for the crew's best; ties share a place.
-  int _rank(StyleAxis a, StatLine l) => 1 + _lines.values.where((x) => a.valueOf(x) > a.valueOf(l) + 1e-9).length;
+  int _rank(StyleAxis a, StatLine l) => 1 + _rated(a).where((x) => a.valueOf(x) > a.valueOf(l) + 1e-9).length;
 
   PlayStyle? of(String playerId) {
     final l = _lines[playerId];
     if (l == null) return null;
     return PlayStyle(
       line: l,
-      levels: {for (final a in axes) a: _level(a, l)},
+      levels: {
+        for (final a in axes)
+          if (_counts(a, l)) a: _level(a, l),
+      },
       leads: {
         for (final a in axes)
-          if (a.valueOf(l) > 0 && _rank(a, l) == 1) a,
+          if (_counts(a, l) && a.valueOf(l) > 0 && _rank(a, l) == 1) a,
       },
       tags: _tags(playerId, l),
     );
@@ -113,7 +120,7 @@ class CrewStyles {
   List<StyleTag> _tags(String playerId, StatLine l) {
     String per(StyleAxis a, String what) =>
         '${a.valueOf(l).toStringAsFixed(1)} $what a game, #${_rank(a, l)} in the crew';
-    bool top(StyleAxis a, int made, int atLeast) => axes.contains(a) && made >= atLeast && _rank(a, l) <= 3;
+    bool top(StyleAxis a, int made, int atLeast) => axes.contains(a) && _counts(a, l) && made >= atLeast && _rank(a, l) <= 3;
     final teamPts = stats.gameLog(playerId).fold(0, (sum, g) => sum + g.score[g.team]);
     final share = teamPts == 0 ? 0.0 : l.pts / teamPts;
     return [

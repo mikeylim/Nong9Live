@@ -88,7 +88,9 @@ class _StatsScreenState extends State<StatsScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  _cat.isTotal ? 'Nobody yet.' : 'Nobody qualifies yet (needs $minGames+ games).',
+                  _cat.isTotal
+                      ? 'Nobody yet.'
+                      : 'Nobody qualifies yet (needs $minGames+ ${_cat.isExtra ? 'tagged ' : ''}games).',
                   style: TextStyle(color: cs.onSurfaceVariant),
                 ),
               ),
@@ -133,7 +135,8 @@ class _StatsScreenState extends State<StatsScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
               child: Text(
-                'Averages and WIN% need $minGames+ games. Change the minimum in Settings.',
+                'Averages and WIN% need $minGames+ games. Change the minimum in Settings.'
+                '${_cat.isExtra ? ' Only games tagged for rebounds, steals and blocks count here.' : ''}',
                 style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
               ),
             ),

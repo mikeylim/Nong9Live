@@ -505,6 +505,9 @@ class AppStore extends ChangeNotifier {
       g.clockRemainingMs = g.clockRemainingAt(DateTime.now());
       g.clockStartedAt = null;
     }
+    // Rebounds, steals and blocks logged during the game itself: it counts for them. One added in a later fix doesn't
+    // mean the whole game was gone through.
+    if (!g.isFixing && settings.trackExtras && eventsFor(g.id).any((e) => e.type.isExtra)) g.extrasTagged = true;
     g.status = GameStatus.finished;
     g.endedAt ??= DateTime.now(); // a stats fix keeps the game's length
     saveGame(g);

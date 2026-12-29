@@ -12,6 +12,9 @@ import 'scoring.dart';
 /// Accumulated box-score numbers (one game, a day, or a whole career).
 class StatLine {
   int gp = 0, wins = 0, losses = 0;
+
+  /// The games among [gp] that count for rebounds, steals and blocks (see [Game.extrasTagged]).
+  int gpTagged = 0;
   int pts = 0, ftm = 0, fta = 0, inM = 0, inA = 0, outM = 0, outA = 0;
   int reb = 0, ast = 0, stl = 0, blk = 0, tov = 0, pf = 0, airballs = 0;
 
@@ -44,9 +47,17 @@ class StatLine {
 
   double per(num v) => gp == 0 ? 0 : v / gp;
 
+  /// Whether there's anything to say about rebounds, steals and blocks. If not, show nothing rather than 0.
+  bool get hasExtras => gpTagged > 0;
+
+  /// Per game, for rebounds, steals and blocks: over the games that were tagged for them.
+  double perTagged(num v) => gpTagged == 0 ? 0 : v / gpTagged;
+
   /// Simplified Hollinger Game Score: one number for "how good was that".
-  double get gameScore =>
-      pts + 0.4 * fgm - 0.7 * fga - 0.4 * (fta - ftm) + 0.5 * reb + stl + 0.7 * ast + 0.7 * blk - 0.4 * pf - tov;
+  double get gameScore => coreScore + 0.5 * reb + stl + 0.7 * blk;
+
+  /// [gameScore] without rebounds, steals and blocks, to compare games that weren't all tagged for them.
+  double get coreScore => pts + 0.4 * fgm - 0.7 * fga - 0.4 * (fta - ftm) + 0.7 * ast - 0.4 * pf - tov;
 
   void add(GameEvent e) {
     pts += e.points;
@@ -84,6 +95,7 @@ class StatLine {
 
   void merge(StatLine o) {
     gp += o.gp;
+    gpTagged += o.gpTagged;
     wins += o.wins;
     losses += o.losses;
     pts += o.pts;
@@ -116,6 +128,7 @@ class BoxScore {
     required this.teamTotals,
     required this.winner,
     required this.mvpId,
+    this.extras = false,
   });
 
   final Game game;
@@ -128,6 +141,10 @@ class BoxScore {
   final List<StatLine> teamTotals;
   final int? winner;
   final String? mvpId;
+
+  /// Whether rebounds, steals and blocks are in it: the crew tracks them, and this game was tagged (or is being
+  /// scored right now).
+  final bool extras;
 
   StatLine? lineFor(String playerId) {
     for (final t in players) {
@@ -260,7 +277,11 @@ enum StatCategory {
   /// A plain count, so there's no minimum number of games to qualify.
   bool get isTotal => const {wins, totalPoints, totalAssists, threes, games}.contains(this);
 
+  /// The games behind an average: rebounds, steals and blocks only have the ones tagged for them.
+  int gamesIn(StatLine l) => isExtra ? l.gpTagged : l.gp;
+
   double? valueOf(StatLine l) => switch (this) {
+        _ when isExtra && !l.hasExtras => null,
         points => l.per(l.pts),
         assists => l.per(l.ast),
         winPct => l.winPct,
@@ -268,9 +289,9 @@ enum StatCategory {
         totalPoints => l.pts.toDouble(),
         totalAssists => l.ast.toDouble(),
         threes => l.outM.toDouble(),
-        rebounds => l.per(l.reb),
-        steals => l.per(l.stl),
-        blocks => l.per(l.blk),
+        rebounds => l.perTagged(l.reb),
+        steals => l.perTagged(l.stl),
+        blocks => l.perTagged(l.blk),
         games => l.gp.toDouble(),
       };
 
@@ -286,9 +307,9 @@ enum StatCategory {
         totalPoints => '${formatAvg(l.per(l.pts))} PPG · ${l.gp} GP',
         totalAssists => '${formatAvg(l.per(l.ast))} APG · ${l.gp} GP',
         threes => '${l.gp} GP',
-        rebounds => '${l.reb} reb · ${l.gp} GP',
-        steals => '${l.stl} stl · ${l.gp} GP',
-        blocks => '${l.blk} blk · ${l.gp} GP',
+        rebounds => '${l.reb} reb · ${l.gpTagged} GP',
+        steals => '${l.stl} stl · ${l.gpTagged} GP',
+        blocks => '${l.blk} blk · ${l.gpTagged} GP',
       };
 }
 
@@ -341,11 +362,14 @@ class StatsEngine {
 
   BoxScore _computeBox(Game g) {
     final events = store.eventsFor(g.id);
+    final extras = store.settings.trackExtras && (g.extrasTagged || g.isLive);
+    StatLine newLine() => StatLine()
+      ..gp = 1
+      ..gpTagged = extras ? 1 : 0;
     final players = [
-      for (final t in g.teams) {for (final id in t.playerIds) id: StatLine()..gp = 1},
+      for (final t in g.teams) {for (final id in t.playerIds) id: newLine()},
     ];
-    final totals = [StatLine()..gp = 1, StatLine()..gp = 1];
-    final extras = store.settings.trackExtras;
+    final totals = [newLine(), newLine()];
     final passedTo = {
       for (final e in events)
         if (e.type == EventType.assist) e.linkedId,
@@ -353,7 +377,7 @@ class StatsEngine {
     final byId = {for (final e in events) e.id: e};
     // Credit the player even if they were moved between teams mid-game.
     StatLine lineOf(String pid, int team) =>
-        players[team][pid] ?? players[1 - team][pid] ?? (players[team][pid] = StatLine()..gp = 1);
+        players[team][pid] ?? players[1 - team][pid] ?? (players[team][pid] = newLine());
     for (final e in events) {
       if (e.team < 0 || e.team > 1) continue;
       if (e.type.isExtra && !extras) continue;
@@ -389,6 +413,7 @@ class StatsEngine {
       teamTotals: totals,
       winner: winner,
       mvpId: g.mvpOverrideId ?? _pickMvp(players, winner),
+      extras: extras,
     );
   }
 
@@ -538,7 +563,7 @@ class StatsEngine {
     final rows = <LeaderRow>[];
     for (final p in store.allPlayers) {
       final line = career(p.id, range: range, now: now);
-      if (line.gp < min) continue;
+      if (c.gamesIn(line) < min) continue;
       final v = c.valueOf(line);
       if (v == null) continue;
       rows.add(LeaderRow(p, v, line));
@@ -551,19 +576,21 @@ class StatsEngine {
   }
 
   /// Where [playerId] stands in the crew on [value], as (place, players ranked). Null until they've played the
-  /// crew's minimum number of games.
+  /// crew's minimum number of games (of the ones [tagged] for rebounds, steals and blocks, for those).
   (int, int)? rank(
     String playerId,
     double Function(StatLine) value, {
+    bool tagged = false,
     StatsRange range = StatsRange.allTime,
     DateTime? now,
   }) {
     final min = store.settings.minGamesForLeaders;
+    int games(StatLine l) => tagged ? l.gpTagged : l.gp;
     final mine = career(playerId, range: range, now: now);
-    if (mine.gp < min) return null;
+    if (games(mine) < min) return null;
     final all = [
       for (final p in store.allPlayers)
-        if (career(p.id, range: range, now: now) case final l when l.gp >= min) value(l),
+        if (career(p.id, range: range, now: now) case final l when games(l) >= min) value(l),
     ];
     return (1 + all.where((v) => v > value(mine)).length, all.length);
   }
@@ -737,14 +764,22 @@ class StatsEngine {
     return out;
   }
 
+  /// Whether a night's rebounds, steals and blocks can be compared: every finished game was tagged for them.
+  /// Otherwise whoever played in the tagged games would look better.
+  bool dayExtras(String dayId) {
+    final done = store.gamesFor(dayId).where((g) => g.isFinished);
+    return done.isNotEmpty && done.every((g) => boxScore(g).extras);
+  }
+
   /// Highest combined game score of the day.
   String? dayMvp(String dayId) {
     String? best;
     var bestScore = double.negativeInfinity;
+    final extras = dayExtras(dayId);
     for (final e in dayTotals(dayId).entries) {
       if (e.value.isEmpty) continue;
       // Pickup MVPs come from winning: each win is worth a few points.
-      final s = e.value.gameScore + e.value.wins * 4;
+      final s = (extras ? e.value.gameScore : e.value.coreScore) + e.value.wins * 4;
       if (s > bestScore) {
         bestScore = s;
         best = e.key;

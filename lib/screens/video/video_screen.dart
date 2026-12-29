@@ -7,6 +7,8 @@ import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../../data/app_store.dart';
 import '../../logic/play_text.dart';
+import '../../logic/stats.dart';
+import '../../logic/tag_log.dart';
 import '../../logic/youtube.dart';
 import '../../models/game.dart';
 import '../../models/game_day.dart';
@@ -15,6 +17,7 @@ import '../../models/player.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../game/baskets_screen.dart';
+import '../game/tag_screen.dart';
 import '../review/edit_teams.dart';
 import 'video_widgets.dart';
 
@@ -105,7 +108,7 @@ class _VideoScreenState extends State<VideoScreen> {
   }
 
   Future<void> _seek(int seconds) async {
-    await _yt.seekTo(seconds: (seconds - _leadIn).clamp(0, 1 << 30).toDouble(), allowSeekAhead: true);
+    await _yt.jumpTo((seconds - _leadIn).clamp(0, 1 << 30).toDouble());
     await _yt.playVideo();
   }
 
@@ -193,8 +196,8 @@ class _VideoScreenState extends State<VideoScreen> {
   bool _canEditBaskets(Game g) =>
       g.isFinished || (g.isDraft && g.aiDraft == null && _store.eventsFor(g.id).isNotEmpty);
 
-  /// Opens the game's baskets with the video where it is paused here.
-  Future<void> _editBaskets(Game g) async {
+  /// Opens another screen with the video where it is paused here.
+  Future<void> _continueIn(Widget Function(double? at) screen) async {
     double? at;
     try {
       const wait = Duration(seconds: 2);
@@ -204,13 +207,21 @@ class _VideoScreenState extends State<VideoScreen> {
       // The video can't load: the baskets can still be fixed without it.
     }
     if (!mounted) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => BasketsScreen(gameId: g.id, videoLinkId: widget.videoLinkId, startSeconds: at),
-      ),
-    );
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => screen(at)));
   }
+
+  Future<void> _editBaskets(Game g) =>
+      _continueIn((at) => BasketsScreen(gameId: g.id, videoLinkId: widget.videoLinkId, startSeconds: at));
+
+  /// From the start of the video it carries on after the last tag instead.
+  Future<void> _tagExtras(Game g) => _continueIn((at) {
+    final watching = at != null && at > 10;
+    return TagScreen(
+      gameId: g.id,
+      videoLinkId: watching ? widget.videoLinkId : null,
+      startSeconds: watching ? at : null,
+    );
+  });
 
   Future<void> _editTeams(Game g) async {
     unawaited(_yt.pauseVideo());
@@ -230,6 +241,8 @@ class _VideoScreenState extends State<VideoScreen> {
     final menu = <PopupMenuEntry<VoidCallback>>[
       if (game != null && _canEditBaskets(game))
         PopupMenuItem(value: () => _editBaskets(game), child: const Text('Edit baskets & times')),
+      if (game != null && TagLog.canTag(game))
+        PopupMenuItem(value: () => _tagExtras(game), child: const Text('Tag rebounds, steals & blocks')),
       if (game != null && !game.isLive)
         PopupMenuItem(value: () => _editTeams(game), child: const Text('Edit teams & shirts')),
       if (video.isSynced) PopupMenuItem(value: _sync, child: const Text('Re-sync video')),
@@ -395,6 +408,7 @@ class _VideoScreenState extends State<VideoScreen> {
     final store = _store;
     final events = store.eventsFor(g.id);
     final running = runningScores(events);
+    final extras = context.read<StatsEngine>().boxScore(g).extras;
     final out = <Widget>[
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
@@ -425,7 +439,7 @@ class _VideoScreenState extends State<VideoScreen> {
     for (var i = 0; i < events.length; i++) {
       final e = events[i];
       if (e.type == EventType.assist && e.linkedId != null) continue;
-      if (e.type.isExtra && !store.settings.trackExtras) continue;
+      if (e.type.isExtra && !extras) continue;
       if (_playerFilter != null && e.playerId != _playerFilter) {
         // keep assists by the filtered player visible through their shot
         final assist = events.where(

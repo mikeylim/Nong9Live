@@ -9,6 +9,7 @@ import '../../data/app_store.dart';
 import '../../logic/format.dart';
 import '../../logic/play_text.dart';
 import '../../logic/stats.dart';
+import '../../logic/tag_log.dart';
 import '../../logic/youtube.dart';
 import '../../models/game.dart';
 import '../../models/game_event.dart';
@@ -26,6 +27,7 @@ import '../video/video_screen.dart';
 import '../video/video_widgets.dart';
 import 'baskets_screen.dart';
 import 'live_game_screen.dart';
+import 'tag_screen.dart';
 import 'team_builder_screen.dart';
 
 class GameSummaryScreen extends StatefulWidget {
@@ -68,7 +70,7 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
       b.writeln('${box.winner == t ? '🏆 ' : ''}${g.teams[t].name}: ${box.scores[t]}');
     }
     final mvp = store.player(box.mvpId);
-    final extras = store.settings.trackExtras;
+    final extras = box.extras;
     if (mvp != null) {
       final l = box.lineFor(mvp.id)!;
       b.writeln('⭐ MVP ${mvp.displayName}: ${l.pts} pts, ${extras ? '${l.reb} reb, ' : ''}${l.ast} ast');
@@ -343,6 +345,8 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                       await editTeamsAndShirts(context, store, g);
                     } else if (v == 'baskets') {
                       _openBaskets(g);
+                    } else if (v == 'tag') {
+                      await Navigator.push(context, MaterialPageRoute(builder: (_) => TagScreen(gameId: g.id)));
                     } else if (v == 'number') {
                       await changeGameNumber(context, store, g);
                     } else if (v == 'delete') {
@@ -372,6 +376,8 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                       ),
                     ),
                     if (g.isFinished) const PopupMenuItem(value: 'baskets', child: Text('Edit baskets & times')),
+                    if (TagLog.canTag(g))
+                      const PopupMenuItem(value: 'tag', child: Text('Tag rebounds, steals & blocks')),
                     const PopupMenuItem(value: 'mvp', child: Text('Choose MVP')),
                     if (!g.isLive) const PopupMenuItem(value: 'teams', child: Text('Edit teams & shirts')),
                     const PopupMenuItem(value: 'number', child: Text('Change game number')),
@@ -399,6 +405,14 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                 BoxScoreTable(box: box, team: t, store: store, onPlayerTap: _openPlayer),
                 const SizedBox(height: 12),
               ],
+              if (store.settings.trackExtras && g.isFinished && !box.extras)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    "Rebounds, steals and blocks haven't been added for this game yet.",
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12.5),
+                  ),
+                ),
               SectionHeader(
                 'Play-by-play',
                 padding: const EdgeInsets.fromLTRB(4, 16, 0, 6),
@@ -407,7 +421,7 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                   child: Text(_allPlays ? 'Scoring only' : 'All plays'),
                 ),
               ),
-              _PlayList(game: g, events: events, all: _allPlays),
+              _PlayList(game: g, events: events, all: _allPlays, extras: box.extras),
             ],
           ),
           bottomNavigationBar: g.isFinished && store.canEdit
@@ -631,7 +645,7 @@ class _MvpCard extends StatelessWidget {
                     Text(player.displayName, style: Theme.of(context).textTheme.headlineSmall),
                     Text(
                       '${line.pts} PTS · '
-                      '${context.read<AppStore>().settings.trackExtras ? '${line.reb} REB · ' : ''}${line.ast} AST'
+                      '${line.hasExtras ? '${line.reb} REB · ' : ''}${line.ast} AST'
                       '${line.stl > 0 ? ' · ${line.stl} STL' : ''}${line.blk > 0 ? ' · ${line.blk} BLK' : ''}',
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
@@ -648,10 +662,13 @@ class _MvpCard extends StatelessWidget {
 }
 
 class _PlayList extends StatelessWidget {
-  const _PlayList({required this.game, required this.events, required this.all});
+  const _PlayList({required this.game, required this.events, required this.all, required this.extras});
   final Game game;
   final List<GameEvent> events;
   final bool all;
+
+  /// Whether rebounds, steals and blocks are listed.
+  final bool extras;
 
   @override
   Widget build(BuildContext context) {
@@ -668,7 +685,7 @@ class _PlayList extends StatelessWidget {
       final e = events[i];
       final isHighlight = e.points > 0 || e.airball || e.type == EventType.block || e.type == EventType.steal;
       if (e.linkedId != null && e.type == EventType.assist) continue; // shown with the shot
-      if (e.type.isExtra && !store.settings.trackExtras) continue;
+      if (e.type.isExtra && !extras) continue;
       if (!all && !isHighlight) continue;
       final assist = events.where((x) => x.linkedId == e.id && x.type == EventType.assist).firstOrNull;
       // The game's own video first; older runs kept videos on the run.

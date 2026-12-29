@@ -28,7 +28,6 @@ class TeamScreen extends StatelessWidget {
     // Only the roster. Games with subs count for the team's record, and the subs' numbers are on their own pages.
     final players = t.playerIds.map(store.player).whereType<Player>().toList();
     final hadSubs = record.players.keys.any((id) => !t.playerIds.contains(id));
-    final extras = store.settings.trackExtras;
     // Newest night first, each with its date.
     final nights = <String, List<BoxScore>>{};
     for (final box in record.games) {
@@ -128,7 +127,7 @@ class TeamScreen extends StatelessWidget {
                             line == null || line.gp == 0
                                 ? 'No team games yet'
                                 : '${line.gp} GP · ${formatAvg(line.per(line.pts))} PPG · '
-                                      '${extras ? '${formatAvg(line.per(line.reb))} RPG · ' : ''}'
+                                      '${line.hasExtras ? '${formatAvg(line.perTagged(line.reb))} RPG · ' : ''}'
                                       '${formatAvg(line.per(line.ast))} APG',
                           ),
                         );
