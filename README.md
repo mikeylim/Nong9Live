@@ -64,10 +64,12 @@ MVP), and all stats recalculate.
   Single-game records list everyone who is tied.
 - **Rebounds, steals and blocks** are added from the video after the game: open
   a game's menu (⋮) → *Tag rebounds, steals & blocks*, press play, and tap a
-  player's REB, STL or BLK button as it happens. Tap **Done** when
-  you've finished that game: it counts from then on, and averages only use the
-  games that are done. They're hidden everywhere until you turn them on in
-  Settings.
+  player's REB, STL or BLK button as it happens. If the AI has watched the
+  game, it starts with the plays the AI saw instead: the video jumps to each
+  one, you tap who it was (or *Doesn't count*), then add any it missed. Tap
+  **Done** when you've finished that game: it counts from then on, and averages
+  only use the games that are done. They're hidden everywhere until you turn
+  them on in Settings.
 
 ### Ref mode
 
@@ -317,6 +319,7 @@ The main change in each version. Full notes are on the
 
 | Version | Date | What's new |
 |---|---|---|
+| 1.21 | Dec 29, 2026 | **Check the AI's rebounds, steals and blocks** instead of tagging a game from scratch: the video jumps from play to play and one tap says who it was. The tagging screen shows what counts as a rebound. |
 | 1.20 | Dec 29, 2026 | **Tag rebounds, steals and blocks** while a game's video plays. Games nobody has tagged are left out of those averages. On the website, tapping a play now jumps to it in the video. |
 | 1.19 | Dec 28, 2026 | **Who's who** in an AI draft shows pictures of each player, taken from the video. A sub who isn't in the line-up can be added there. Win rates on the Teams page. |
 | 1.18 | Dec 24, 2026 | More player stats (points created, crew rank, last 5 games, who sets up whom, record against each team, late points). Sides are named after the team with the most players. Tied records are all listed. Play-by-play runs first basket to last. |

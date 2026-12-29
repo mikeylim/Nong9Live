@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nong9live/cloud/ai_jobs.dart';
 import 'package:nong9live/data/app_store.dart';
 import 'package:nong9live/logic/play_style.dart';
 import 'package:nong9live/logic/stats.dart';
 import 'package:nong9live/logic/tag_log.dart';
+import 'package:nong9live/models/ai_draft.dart';
 import 'package:nong9live/models/game.dart';
 import 'package:nong9live/models/game_day.dart';
 import 'package:nong9live/models/game_event.dart';
@@ -16,6 +18,17 @@ import 'package:nong9live/widgets/game_widgets.dart';
 import 'package:provider/provider.dart';
 
 import 'helpers.dart';
+
+class _Jobs implements AiJobBackend {
+  _Jobs(this.job);
+  final AiJob job;
+  @override
+  Stream<AiJob?> watch(String gameId) => Stream.value(job);
+  @override
+  Future<void> request(String gameId, {required String videoId}) async {}
+  @override
+  Future<void> cancel(String gameId) async {}
+}
 
 /// Tagging rebounds, steals and blocks from the video, and leaving out the games nobody has gone through.
 void main() {
@@ -75,8 +88,12 @@ void main() {
       ..saveGameDay(dec15);
   });
 
-  Widget host(Widget child) => MultiProvider(
-    providers: [ChangeNotifierProvider.value(value: store), Provider.value(value: stats)],
+  Widget host(Widget child, {AiJob? job}) => MultiProvider(
+    providers: [
+      ChangeNotifierProvider.value(value: store),
+      Provider.value(value: stats),
+      if (job != null) Provider<AiJobBackend>.value(value: _Jobs(job)),
+    ],
     child: MaterialApp(home: child),
   );
 
@@ -260,6 +277,183 @@ void main() {
         await tapOn(find.text('Cancel'));
         expect(empty.extrasTagged, isFalse);
         expect(find.byType(TagScreen), findsOneWidget);
+      });
+    }
+  });
+
+  group("the AI's list", () {
+    /// Dec 8 Game 1 with what the AI saw: four plays to check, among others.
+    (Game, AiJob) watched() {
+      final g = play(dec8, 1);
+      g.aiDraft = AiDraft(
+        videoId: g.videos.first.id,
+        roster: [
+          DraftPerson(code: 'BLACK-1', team: 0, playerId: p['Jay']!.id),
+          DraftPerson(code: 'BLACK-2', team: 0, playerId: p['Danny']!.id),
+          DraftPerson(code: 'WHITE-1', team: 1, playerId: p['Chris']!.id),
+          DraftPerson(code: 'WHITE-2', team: 1),
+        ],
+      );
+      store.saveGame(g);
+      Map<String, dynamic> e(String t, String type, String who, [String? what]) => {
+        't': t,
+        'type': type,
+        'player': who,
+        'what': what,
+        'confidence': 'medium',
+      };
+      final job = AiJob.fromJson(g.id, {
+        'state': 'done',
+        'step': 'done',
+        'videoId': g.videos.first.id,
+        'plays': {
+          'events': [
+            e('00:20', 'insideMade', 'BLACK-1'),
+            e('01:56', 'rebound', 'BLACK-1', 'defensive rebound and long pass to BLACK-2'),
+            e('00:40', 'rebound', 'WHITE-1', 'grabs it under the basket'),
+            e('02:07', 'steal', 'WHITE-2', 'pokes it away from WHITE-9'),
+            e('03:10', 'block', 'unknown'),
+            e('soon', 'rebound', 'BLACK-1'),
+          ],
+        },
+      });
+      return (g, job);
+    }
+
+    List<AiTag> read(TagLog log, AiJob job) => log.fromAi(job.plays, videoId: job.videoId);
+
+    test('is read from what the AI saw, with players for its codes', () {
+      final (g, job) = watched();
+      final ai = read(TagLog(store, g), job);
+      expect([for (final s in ai) (s.sec, s.type, s.team, store.player(s.playerId)?.name)], [
+        (40, EventType.rebound, 1, 'Chris'),
+        (116, EventType.rebound, 0, 'Jay'),
+        (127, EventType.steal, 1, null),
+        (190, EventType.block, null, null),
+      ]);
+      expect([for (final s in ai) s.note], [
+        'grabs it under the basket',
+        'defensive rebound and long pass to Danny',
+        'pokes it away from someone',
+        null,
+      ]);
+      expect(AiJob.fromJson(g.id, {'plays': job.plays}).plays, hasLength(6), reason: 'an older, plain list');
+      expect(AiJob.fromJson(g.id, {'state': 'queued'}).plays, isEmpty);
+    });
+
+    test('a play already tagged by hand is not asked about again', () {
+      final (g, job) = watched();
+      final log = TagLog(store, g), ai = read(log, job);
+      expect(log.toCheck(ai), hasLength(4));
+      // Two seconds off and a teammate: the same play. The other team, or another type: not.
+      final danny = log.add(p['Danny']!.id, EventType.rebound, part: g.videos.first, sec: 115.5);
+      log.add(p['Jay']!.id, EventType.rebound, part: g.videos.first, sec: 41.5);
+      log.add(p['Jay']!.id, EventType.steal, part: g.videos.first, sec: 191.5);
+      expect(log.tagsFor(ai), {ai[1].id: danny});
+      expect([for (final s in log.toCheck(ai)) s.sec], [40, 127, 190]);
+      // One tag answers one play.
+      final twice = [...ai, AiTag(id: 'x', type: EventType.rebound, part: g.videos.first, sec: 118, team: 0)];
+      expect(log.tagsFor(twice), {ai[1].id: danny});
+    });
+
+    test('kept, changed, left out and put back; the crew sees the same', () {
+      final (g, job) = watched();
+      final log = TagLog(store, g), ai = read(log, job), s = ai[1];
+      List<(String, EventType, int?)> tagged() => [
+        for (final e in log.tags) (store.player(e.playerId)!.name, e.type, log.secondsOf(e)),
+      ];
+      log.keep(s, p['Danny']!.id, EventType.rebound);
+      expect(tagged(), [('Danny', EventType.rebound, 116)]);
+      log.keep(s, p['Sam']!.id, EventType.steal, tag: log.tagsFor(ai)[s.id]);
+      expect(tagged(), [('Sam', EventType.steal, 116)]);
+      final sam = log.tagsFor(ai)[s.id];
+      log.leaveOut(s, tag: sam);
+      expect([tagged(), log.toCheck(ai).length], [isEmpty, 3]);
+      expect(Game.fromJson(g.toJson()).aiTagsLeftOut, {s.id});
+      log.putBack(s, tag: sam, leftOut: false);
+      expect(tagged(), [('Sam', EventType.steal, 116)]);
+      log.putBack(s, leftOut: false);
+      expect([tagged(), log.toCheck(ai).length], [isEmpty, 4]);
+      expect(g.toJson().containsKey('aiTagsLeftOut'), isFalse);
+    });
+
+    for (final (name, size) in [('a phone', const Size(360, 740)), ('a computer', const Size(1280, 760))]) {
+      testWidgets('on $name: one tap per play, then what it missed, then Done', (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final (g, job) = watched();
+        final log = TagLog(store, g);
+        await tester.pumpWidget(
+          host(TagScreen(gameId: g.id, showVideo: false, videoTime: () => 250), job: job),
+        );
+        await tester.pumpAndSettle();
+        Finder who(String n) => find.byKey(ValueKey('who-${p[n]!.id}'));
+        Future<void> tapOn(Finder f) async {
+          await tester.ensureVisible(f);
+          await tester.pumpAndSettle();
+          await tester.tap(f);
+          await tester.pumpAndSettle();
+        }
+
+        List<(String, EventType, int?)> tagged() => [
+          for (final e in log.tags) (store.player(e.playerId)!.name, e.type, log.secondsOf(e)),
+        ];
+        expect(find.text('To check · 4'), findsOneWidget);
+        expect(find.text('0:40  1 of 4', findRichText: true), findsOneWidget);
+        expect(find.descendant(of: who('Chris'), matching: find.text('AI')), findsOneWidget);
+        expect(find.textContaining('first to catch the ball', findRichText: true), findsOneWidget);
+        expect(tagged(), isEmpty, reason: 'nothing counts before somebody says so');
+
+        await tapOn(who('Chris')); // the AI was right
+        expect(find.text('AI: defensive rebound and long pass to Danny'), findsOneWidget);
+        await tapOn(who('Danny')); // a teammate
+        await tapOn(find.text('Rebound')); // not a steal
+        await tapOn(who('Sam'));
+        expect(tagged(), [
+          ('Chris', EventType.rebound, 40),
+          ('Danny', EventType.rebound, 116),
+          ('Sam', EventType.rebound, 127),
+        ]);
+
+        // Done too early: asks first.
+        await tapOn(find.text('Done'));
+        expect(find.text('1 play left to check'), findsOneWidget);
+        await tapOn(find.text('Cancel'));
+        expect(g.extrasTagged, isFalse);
+
+        await tapOn(find.text("Doesn't count"));
+        expect(find.text("That's everything the AI saw"), findsOneWidget);
+        expect(find.text('All checked'), findsOneWidget);
+
+        await tapOn(find.byTooltip('Undo'));
+        expect(find.text('3:10  4 of 4', findRichText: true), findsOneWidget);
+        expect(find.text('To check · 1'), findsOneWidget);
+        await tapOn(find.byTooltip('Undo'));
+        expect(tagged(), hasLength(2));
+        expect(find.text('2:07  3 of 4', findRichText: true), findsOneWidget);
+        await tapOn(who('Sam'));
+        await tapOn(find.text("Doesn't count"));
+
+        // Looking back at one, and changing only what it was.
+        await tapOn(find.text('Look back'));
+        await tapOn(find.byTooltip('The one before'));
+        expect(tester.widget<SegmentedButton<EventType>>(find.byType(SegmentedButton<EventType>)).selected, {
+          EventType.steal,
+        });
+        await tapOn(find.text('Block'));
+        expect(tagged().last, ('Sam', EventType.block, 127));
+
+        // One the AI missed, by hand; deleting one of the AI's doesn't bring it back.
+        await tapOn(find.text('Players'));
+        await tapOn(find.byKey(ValueKey('${p['Jay']!.id}-rebound')));
+        expect(tagged().last, ('Jay', EventType.rebound, 248));
+        await tapOn(find.text('Tagged · 4'));
+        await tapOn(find.byTooltip('Delete').first);
+        expect(tagged(), hasLength(3));
+        expect(find.text('All checked'), findsOneWidget);
+        await tapOn(find.text('Done'));
+        expect(g.extrasTagged, isTrue);
       });
     }
   });

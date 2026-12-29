@@ -182,8 +182,10 @@ class Game {
     List<VideoLink>? videos,
     this.aiDraft,
     this.extrasTagged = false,
+    Set<String>? aiTagsLeftOut,
   })  : createdAt = createdAt ?? DateTime.now(),
-        videos = videos ?? <VideoLink>[];
+        videos = videos ?? <VideoLink>[],
+        aiTagsLeftOut = aiTagsLeftOut ?? <String>{};
 
   final String id;
   final String gameDayId;
@@ -211,6 +213,9 @@ class Game {
   /// Someone went through the whole game for rebounds, steals and blocks. Until then it's left out of those stats:
   /// "nobody looked" isn't the same as "none".
   bool extrasTagged;
+
+  /// The AI's rebounds, steals and blocks someone checked and left out, so they aren't asked about again.
+  final Set<String> aiTagsLeftOut;
 
   bool get isLive => status == GameStatus.live;
   bool get isDraft => status == GameStatus.draft;
@@ -261,6 +266,7 @@ class Game {
         if (videos.isNotEmpty) 'videos': videos.map((v) => v.toJson()).toList(),
         if (aiDraft != null) 'aiDraft': aiDraft!.toJson(),
         if (extrasTagged) 'extrasTagged': true,
+        if (aiTagsLeftOut.isNotEmpty) 'aiTagsLeftOut': aiTagsLeftOut.toList(),
       };
 
   factory Game.fromJson(Map<String, dynamic> j) => Game(
@@ -283,5 +289,6 @@ class Game {
             .toList(),
         aiDraft: j['aiDraft'] is Map ? AiDraft.fromJson((j['aiDraft'] as Map).cast<String, dynamic>()) : null,
         extrasTagged: j['extrasTagged'] as bool? ?? false,
+        aiTagsLeftOut: {for (final id in (j['aiTagsLeftOut'] as List?) ?? []) id as String},
       );
 }

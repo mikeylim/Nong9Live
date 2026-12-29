@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
+import '../../cloud/ai_jobs.dart';
 import '../../data/app_store.dart';
 import '../../logic/play_text.dart';
 import '../../logic/tag_log.dart';
@@ -19,7 +21,9 @@ import '../review/edit_teams.dart';
 import '../video/video_widgets.dart';
 
 /// Tag a finished game's rebounds, steals and blocks: the video keeps playing, and one tap on a player's button puts
-/// the play at that moment. Every tap is saved right away. Done makes the game count and goes back to where it was opened.
+/// the play at that moment. If the AI has watched the game, it starts with what the AI saw: the video jumps from play to
+/// play, and one tap says who it was. Every tap is saved right away. Done makes the game count and goes back to where it
+/// was opened.
 class TagScreen extends StatefulWidget {
   const TagScreen({
     super.key,
@@ -43,6 +47,9 @@ class TagScreen extends StatefulWidget {
   State<TagScreen> createState() => _TagScreenState();
 }
 
+/// What's under the video: the AI's plays one by one, the players to tag by hand, or what's tagged so far.
+enum _View { check, players, tagged }
+
 class _TagScreenState extends State<TagScreen> {
   YoutubePlayerController? _yt;
   StreamSubscription<YoutubePlayerValue>? _player;
@@ -59,11 +66,24 @@ class _TagScreenState extends State<TagScreen> {
   /// A video starts at normal speed, so [_speed] has to be set again once it plays.
   bool _speedIsSet = false;
 
-  /// Showing what's tagged instead of the players.
-  bool _list = false;
+  /// The player only takes orders to play once somebody has pressed play.
+  bool _started = false;
+
+  _View _view = _View.players;
+
+  /// What the AI saw in this game. Empty if it never watched it.
+  AiJob? _job;
+  StreamSubscription<AiJob?>? _jobSub;
+
+  /// Which of the AI's plays is up ([AiTag.id]), and what it was if the AI got that wrong.
+  String? _current;
+  EventType? _type;
+
+  /// The video starts this long before one of the AI's plays.
+  static const _lead = 4;
 
   /// What was tagged since the screen opened, for Undo.
-  final _undo = <GameEvent>[];
+  final _undo = <_Step>[];
 
   AppStore get _store => context.read<AppStore>();
   Game? get _game => _store.game(widget.gameId);
@@ -83,10 +103,31 @@ class _TagScreenState extends State<TagScreen> {
     } else if (log.parts.firstOrNull case final v?) {
       _open(v);
     }
+    _jobSub = aiJobsOf(context)?.watch(g.id).listen(_onJob, onError: (_) {});
   }
+
+  /// The AI's plays are in: start checking them, from where the video was if it was opened somewhere.
+  void _onJob(AiJob? job) {
+    final g = _game;
+    if (!mounted || g == null || job == null || job.plays.isEmpty) return;
+    final first = _job == null;
+    setState(() => _job = job);
+    if (!first || _undo.isNotEmpty) return;
+    final log = TagLog(_store, g), left = log.toCheck(_ai(log)), from = widget.startSeconds ?? 0;
+    final next = left.where((s) => s.sec >= from).firstOrNull ?? left.firstOrNull;
+    if (next == null) return;
+    setState(() => _view = _View.check);
+    _goTo(next);
+  }
+
+  List<AiTag> _ai(TagLog log) => switch (_job) {
+    final job? => log.fromAi(job.plays, videoId: job.videoId),
+    null => const [],
+  };
 
   @override
   void dispose() {
+    _jobSub?.cancel();
     _player?.cancel();
     _yt?.close();
     super.dispose();
@@ -112,6 +153,7 @@ class _TagScreenState extends State<TagScreen> {
   void _onPlayer(YoutubePlayerValue value) {
     if (!mounted) return;
     final playing = value.playerState == PlayerState.playing;
+    if (playing) _started = true;
     if (playing && !_speedIsSet) {
       _speedIsSet = true;
       if (_speed != 1) _yt!.setPlaybackRate(_speed);
@@ -140,12 +182,71 @@ class _TagScreenState extends State<TagScreen> {
       return;
     }
     final e = log.add(p.id, type, part: part, sec: now, speed: _speed);
-    setState(() => _undo.add(e));
+    setState(() => _undo.add((label: _labelOf(log, e), id: e.id, back: () => _store.removeEvent(e))));
   }
 
+  String _labelOf(TagLog log, GameEvent e) => [
+    if (log.secondsOf(e) case final sec?) formatVideoTime(sec),
+    playText(e, log.game, _store.player(e.playerId)),
+  ].join(' ');
+
   void _remove(TagLog log, GameEvent e) {
-    log.remove(e);
+    final ai = _ai(log), found = log.tagsFor(ai);
+    // One of the AI's plays: it was checked and it doesn't count, so it isn't asked about again.
+    if (ai.where((s) => found[s.id]?.id == e.id).firstOrNull case final s?) {
+      log.leaveOut(s, tag: e);
+    } else {
+      log.remove(e);
+    }
     setState(() => _undo.removeWhere((x) => x.id == e.id));
+  }
+
+  /// Puts one of the AI's plays up, with the video just before it.
+  void _goTo(AiTag s) {
+    setState(() {
+      _current = s.id;
+      _type = null;
+    });
+    final from = max(0, s.sec - _lead).toDouble();
+    if (_started) {
+      unawaited(_playFrom(s.part, from));
+    } else {
+      setState(() => _open(s.part, at: from));
+    }
+  }
+
+  /// Says what [s] was: [playerId]'s, or nobody's (it doesn't count). Then on to the next one.
+  void _answer(TagLog log, AiTag s, {String? playerId, EventType? type, bool stay = false}) {
+    unawaited(HapticFeedback.selectionClick());
+    final ai = _ai(log), before = log.tagsFor(ai)[s.id], wasOut = log.game.aiTagsLeftOut.contains(s.id);
+    if (playerId == null) {
+      log.leaveOut(s, tag: before);
+    } else {
+      log.keep(s, playerId, type ?? _type ?? before?.type ?? s.type, tag: before);
+    }
+    final kept = log.tags.where((e) => e.id == s.id).firstOrNull;
+    setState(
+      () => _undo.add((
+        label: kept == null ? '${formatVideoTime(s.sec)} left out' : _labelOf(log, kept),
+        id: s.id,
+        back: () {
+          final g = _game;
+          if (g == null) return;
+          TagLog(_store, g).putBack(s, tag: before, leftOut: wasOut);
+          _view = _View.check;
+          _goTo(s);
+        },
+      )),
+    );
+    if (stay) return;
+    final left = log.toCheck(ai);
+    final next = left.where((x) => ai.indexOf(x) > ai.indexOf(s)).firstOrNull ?? left.firstOrNull;
+    if (next != null) {
+      _goTo(next);
+    } else {
+      unawaited(_yt?.pauseVideo());
+      setState(() => _current = null);
+    }
   }
 
   Future<void> _skip(double seconds) async {
@@ -155,9 +256,14 @@ class _TagScreenState extends State<TagScreen> {
   }
 
   Future<void> _watch(TagLog log, GameEvent e) async {
-    final part = log.partOf(e), sec = log.secondsOf(e), yt = _yt;
-    if (part == null || sec == null || yt == null) return;
-    final from = (sec - 3).clamp(0, 1 << 30).toDouble();
+    final part = log.partOf(e), sec = log.secondsOf(e);
+    if (part == null || sec == null) return;
+    await _playFrom(part, max(0, sec - 3).toDouble());
+  }
+
+  Future<void> _playFrom(VideoLink part, double from) async {
+    final yt = _yt;
+    if (yt == null) return;
     if (part.id != _partId) {
       setState(() => _partId = part.id);
       _speedIsSet = false;
@@ -175,7 +281,18 @@ class _TagScreenState extends State<TagScreen> {
 
   Future<void> _done(TagLog log) async {
     unawaited(_yt?.pauseVideo());
-    if (log.tags.isEmpty) {
+    final left = log.toCheck(_ai(log)).length;
+    if (left > 0) {
+      final ok = await confirm(
+        context,
+        title: '$left play${left == 1 ? '' : 's'} left to check',
+        message:
+            "What the AI saw only counts once it's checked. Mark ${log.game.title} as done without "
+            '${left == 1 ? 'it' : 'them'}?${log.tags.isEmpty ? ' Everyone gets 0 rebounds, steals and blocks.' : ''}',
+        confirmLabel: 'Mark as done',
+      );
+      if (!ok || !mounted) return;
+    } else if (log.tags.isEmpty) {
       final ok = await confirm(
         context,
         title: 'Nothing tagged yet',
@@ -195,16 +312,17 @@ class _TagScreenState extends State<TagScreen> {
     final g = _game;
     if (g == null) return const Scaffold(body: SizedBox.shrink());
     final log = TagLog(store, g);
-    final tags = log.tags;
+    final tags = log.tags, ai = _ai(log);
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 48,
         title: Text('Tag · ${g.title}'),
         actions: [
-          TextButton(
-            onPressed: () => setState(() => _list = !_list),
-            child: Text(_list ? 'Players' : 'Tagged · ${tags.length}'),
-          ),
+          if (ai.isEmpty)
+            TextButton(
+              onPressed: () => setState(() => _view = _view == _View.tagged ? _View.players : _View.tagged),
+              child: Text(_view == _View.tagged ? 'Players' : 'Tagged · ${tags.length}'),
+            ),
           PopupMenuButton<VoidCallback>(
             onSelected: (go) => go(),
             itemBuilder: (_) => [
@@ -215,8 +333,7 @@ class _TagScreenState extends State<TagScreen> {
                 },
                 child: const Text('Edit teams & shirts'),
               ),
-              if (g.extrasTagged)
-                PopupMenuItem(value: () => log.setDone(false), child: const Text('Mark as not done')),
+              if (g.extrasTagged) PopupMenuItem(value: () => log.setDone(false), child: const Text('Mark as not done')),
             ],
           ),
         ],
@@ -257,17 +374,22 @@ class _TagScreenState extends State<TagScreen> {
                               setState(() => _open(log.parts.firstWhere((v) => v.id == s.first))),
                         ),
                       ),
-                    if (_list)
-                      ..._rows(log, tags)
-                    else
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: _side(log, 0)),
-                          const SizedBox(width: 8),
-                          Expanded(child: _side(log, 1)),
-                        ],
-                      ),
+                    if (ai.isNotEmpty) _views(log.toCheck(ai).length, tags.length),
+                    ...switch (_view) {
+                      _View.check when ai.isNotEmpty => _check(log, ai),
+                      _View.tagged => _rows(log, tags),
+                      _ => [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: _side(log, 0)),
+                            const SizedBox(width: 8),
+                            Expanded(child: _side(log, 1)),
+                          ],
+                        ),
+                      ],
+                    },
+                    if (_view != _View.tagged) const _Rules(),
                     if (!store.settings.trackExtras)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
@@ -289,16 +411,11 @@ class _TagScreenState extends State<TagScreen> {
 
   Widget _controls(TagLog log) {
     final last = _undo.lastOrNull;
-    final sec = last == null ? null : log.secondsOf(last);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(
         children: [
-          IconButton(
-            tooltip: 'Back 5 seconds',
-            icon: const Icon(Icons.replay_5_rounded),
-            onPressed: () => _skip(-5),
-          ),
+          IconButton(tooltip: 'Back 5 seconds', icon: const Icon(Icons.replay_5_rounded), onPressed: () => _skip(-5)),
           IconButton.filledTonal(
             tooltip: _playing ? 'Pause' : 'Play',
             icon: Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
@@ -316,10 +433,7 @@ class _TagScreenState extends State<TagScreen> {
           ),
           Expanded(
             child: Text(
-              last == null
-                  ? ''
-                  : '${sec == null ? '' : '${formatVideoTime(sec)} '}'
-                        '${playText(last, log.game, _store.player(last.playerId))}',
+              last?.label ?? '',
               textAlign: TextAlign.end,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -329,7 +443,12 @@ class _TagScreenState extends State<TagScreen> {
           IconButton(
             tooltip: 'Undo',
             icon: const Icon(Icons.undo_rounded),
-            onPressed: last == null ? null : () => _remove(log, last),
+            onPressed: last == null
+                ? null
+                : () {
+                    setState(_undo.removeLast);
+                    last.back();
+                  },
           ),
         ],
       ),
@@ -338,28 +457,202 @@ class _TagScreenState extends State<TagScreen> {
 
   static String _speedLabel(double s) => '${s == s.roundToDouble() ? s.toInt() : s}×';
 
+  Widget _views(int left, int tagged) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: SegmentedButton<_View>(
+      showSelectedIcon: false,
+      style: _compact,
+      segments: [
+        ButtonSegment(value: _View.check, label: Text(left == 0 ? 'All checked' : 'To check · $left')),
+        const ButtonSegment(value: _View.players, label: Text('Players')),
+        ButtonSegment(value: _View.tagged, label: Text('Tagged · $tagged')),
+      ],
+      selected: {_view},
+      onSelectionChanged: (v) => setState(() => _view = v.first),
+    ),
+  );
+
+  static const _compact = ButtonStyle(
+    visualDensity: VisualDensity.compact,
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6)),
+    textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+  );
+
+  /// One of the AI's plays: watch it, then tap who it was.
+  List<Widget> _check(TagLog log, List<AiTag> ai) {
+    final cs = Theme.of(context).colorScheme;
+    final i = ai.indexWhere((s) => s.id == _current);
+    if (i < 0) {
+      final left = log.toCheck(ai);
+      return [
+        const SizedBox(height: 14),
+        Text(
+          left.isEmpty ? "That's everything the AI saw" : '${left.length} left to check',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          left.isEmpty ? 'If it missed one, add it under Players. Then tap Done.' : 'Pick up where you left off.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 10),
+        Center(
+          child: OutlinedButton(
+            onPressed: () => _goTo(left.firstOrNull ?? ai.last),
+            child: Text(left.isEmpty ? 'Look back' : 'Carry on'),
+          ),
+        ),
+        const SizedBox(height: 14),
+      ];
+    }
+    final s = ai[i], tag = log.tagsFor(ai)[s.id], out = log.game.aiTagsLeftOut.contains(s.id);
+    final type = _type ?? tag?.type ?? s.type;
+    return [
+      Row(
+        children: [
+          IconButton(
+            tooltip: 'The one before',
+            icon: const Icon(Icons.chevron_left_rounded),
+            onPressed: i == 0 ? null : () => _goTo(ai[i - 1]),
+          ),
+          Expanded(
+            child: Column(
+              children: [
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: formatVideoTime(s.sec),
+                        style: const TextStyle(color: AppColors.orange),
+                      ),
+                      TextSpan(text: '  ${i + 1} of ${ai.length}'),
+                    ],
+                  ),
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                ),
+                if (s.note case final note?)
+                  Text(
+                    'AI: $note',
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5, height: 1.2),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'The one after',
+            icon: const Icon(Icons.chevron_right_rounded),
+            onPressed: i == ai.length - 1 ? null : () => _goTo(ai[i + 1]),
+          ),
+        ],
+      ),
+      const SizedBox(height: 4),
+      SegmentedButton<EventType>(
+        showSelectedIcon: false,
+        style: _compact,
+        segments: const [
+          ButtonSegment(value: EventType.rebound, label: Text('Rebound')),
+          ButtonSegment(value: EventType.steal, label: Text('Steal')),
+          ButtonSegment(value: EventType.block, label: Text('Block')),
+        ],
+        selected: {type},
+        onSelectionChanged: (t) {
+          // Already answered: only what it was changes.
+          if (tag?.playerId case final who?) {
+            _answer(log, s, playerId: who, type: t.first, stay: true);
+          } else {
+            setState(() => _type = t.first);
+          }
+        },
+      ),
+      const SizedBox(height: 6),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var t = 0; t < 2; t++) ...[
+            if (t > 0) const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _sideName(log.game.teams[t]),
+                  for (final id in log.game.teams[t].playerIds)
+                    if (_store.player(id) case final p?)
+                      _WhoButton(
+                        key: ValueKey('who-$id'),
+                        player: p,
+                        chosen: tag?.playerId == id,
+                        guess: s.playerId == id,
+                        // The AI's guess stands out until there's an answer.
+                        strong: tag != null ? tag.playerId == id : !out && s.playerId == id,
+                        onTap: () => _answer(log, s, playerId: id),
+                      ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+      const SizedBox(height: 2),
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              style: _wide,
+              icon: const Icon(Icons.replay_rounded, size: 18),
+              label: Text(_started ? 'Watch again' : 'Watch'),
+              onPressed: () => _playFrom(s.part, max(0, s.sec - _lead).toDouble()),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton.icon(
+              style: _wide,
+              icon: Icon(out ? Icons.check_rounded : Icons.close_rounded, size: 18),
+              label: Text(out ? 'Left out' : "Doesn't count"),
+              onPressed: () => _answer(log, s),
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  static final _wide = OutlinedButton.styleFrom(
+    minimumSize: const Size(0, 42),
+    padding: const EdgeInsets.symmetric(horizontal: 8),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  );
+
+  Widget _sideName(TeamSide side) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 0, 4, 3),
+    child: Row(
+      children: [
+        TeamSwatch(color: side.color, size: 14),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            sideShortName(side),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
+    ),
+  );
+
   Widget _side(TagLog log, int t) {
     final side = log.game.teams[t];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 3),
-          child: Row(
-            children: [
-              TeamSwatch(color: side.color, size: 14),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  sideShortName(side),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-            ],
-          ),
-        ),
+        _sideName(side),
         for (final id in side.playerIds)
           if (_store.player(id) case final p?) _playerCard(log, p, side),
       ],
@@ -493,6 +786,109 @@ class _TagScreenState extends State<TagScreen> {
             else
               FilledButton(style: _small, onPressed: () => Navigator.pop(context), child: const Text('Close')),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Something Undo can take back: what it says, the tag it's about, and how.
+typedef _Step = ({String label, String id, VoidCallback back});
+
+/// What counts, so every game is tagged the same way.
+class _Rules extends StatelessWidget {
+  const _Rules();
+
+  @override
+  Widget build(BuildContext context) {
+    const bold = TextStyle(fontWeight: FontWeight.w800);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+      child: Text.rich(
+        const TextSpan(
+          children: [
+            TextSpan(text: 'Rebound: ', style: bold),
+            TextSpan(
+              text:
+                  'the first to catch the ball after a miss or a block, on either team. '
+                  "Only tapping it doesn't count, and neither does a ball that goes out of bounds.\n",
+            ),
+            TextSpan(text: 'Steal: ', style: bold),
+            TextSpan(text: 'taking a pass or a dribble, not a missed shot.'),
+          ],
+        ),
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12.5),
+      ),
+    );
+  }
+}
+
+/// A player to pick for one of the AI's plays.
+class _WhoButton extends StatelessWidget {
+  const _WhoButton({
+    super.key,
+    required this.player,
+    required this.chosen,
+    required this.guess,
+    required this.strong,
+    required this.onTap,
+  });
+  final Player player;
+  final bool chosen;
+  final bool guess;
+  final bool strong;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Semantics(
+        button: true,
+        selected: chosen,
+        label: '${player.displayName}${guess ? ", the AI's guess" : ''}',
+        excludeSemantics: true,
+        child: Material(
+          color: strong ? AppColors.orange.withValues(alpha: 0.28) : cs.surfaceContainerHighest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: strong ? const BorderSide(color: AppColors.orange, width: 1.5) : BorderSide.none,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              height: 42,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    PlayerAvatar(player: player, size: 24),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        player.displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                      ),
+                    ),
+                    if (guess)
+                      Text(
+                        'AI',
+                        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11, color: cs.onSurfaceVariant),
+                      ),
+                    if (chosen)
+                      const Padding(
+                        padding: EdgeInsets.only(left: 4),
+                        child: Icon(Icons.check_rounded, size: 18, color: AppColors.orange),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

@@ -11,7 +11,15 @@ enum AiJobState { queued, running, waiting, done, failed }
 
 @immutable
 class AiJob {
-  const AiJob({required this.gameId, required this.state, required this.step, this.message, this.retryAt});
+  const AiJob({
+    required this.gameId,
+    required this.state,
+    required this.step,
+    this.message,
+    this.retryAt,
+    this.videoId,
+    this.plays = const [],
+  });
 
   final String gameId;
   final AiJobState state;
@@ -24,6 +32,12 @@ class AiJob {
 
   /// When a waiting job tries again.
   final DateTime? retryAt;
+
+  /// The game's video it watched.
+  final String? videoId;
+
+  /// Everything it saw in the video, not only the baskets: when ("mm:ss"), type, player code and a few words.
+  final List<Map<String, dynamic>> plays;
 
   static const steps = ['roster', 'plays', 'recheck', 'draft'];
 
@@ -48,6 +62,15 @@ class AiJob {
     step: j['step'] as String? ?? 'roster',
     message: j['message'] as String?,
     retryAt: DateTime.tryParse(j['retryAt'] as String? ?? '')?.toLocal(),
+    videoId: j['videoId'] as String?,
+    plays: [
+      for (final e in switch (j['plays']) {
+        {'events': final List<dynamic> events} => events,
+        final List<dynamic> events => events,
+        _ => const [],
+      })
+        if (e is Map) e.cast<String, dynamic>(),
+    ],
   );
 }
 
