@@ -185,7 +185,6 @@ class BoxScoreTable extends StatelessWidget {
 
   static const _rowH = 46.0;
   static const _headH = 34.0;
-  static const _minNameW = 138.0;
 
   @override
   Widget build(BuildContext context) {
@@ -197,12 +196,17 @@ class BoxScoreTable extends StatelessWidget {
     final totals = box.teamTotals[team];
     final extras = box.extras;
 
+    // Narrower with all six, so they fit across a phone without sliding.
+    final minNameW = extras ? 124.0 : 138.0;
     final cols = <(String, double, String Function(StatLine))>[
-      ('PTS', 44, (l) => '${l.pts}'),
-      if (extras) ('REB', 42, (l) => '${l.reb}'),
-      ('AST', 42, (l) => '${l.ast}'),
-      if (extras) ...[('STL', 42, (l) => '${l.stl}'), ('BLK', 42, (l) => '${l.blk}')],
-      (scoring == ScoringMode.standard ? '3PM' : 'LONG', 50, (l) => '${l.outM}'),
+      ('PTS', extras ? 42 : 44, (l) => '${l.pts}'),
+      ('AST', extras ? 36 : 42, (l) => '${l.ast}'),
+      (scoring == ScoringMode.standard ? '3PM' : 'LONG', extras ? 42 : 50, (l) => '${l.outM}'),
+      if (extras) ...[
+        ('REB', 36, (l) => '${l.reb}'),
+        ('STL', 36, (l) => '${l.stl}'),
+        ('BLK', 36, (l) => '${l.blk}'),
+      ],
     ];
     final colsW = cols.fold<double>(8, (w, c) => w + c.$2);
 
@@ -256,7 +260,7 @@ class BoxScoreTable extends StatelessWidget {
               children: [
                 SizedBox(
                   // Names get the room the columns leave.
-                  width: max(_minNameW, size.maxWidth - colsW),
+                  width: max(minNameW, size.maxWidth - colsW),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

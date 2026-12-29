@@ -12,6 +12,7 @@ import 'package:nong9live/screens/game/game_summary_screen.dart';
 import 'package:nong9live/screens/game/tag_screen.dart';
 import 'package:nong9live/screens/players/player_detail_screen.dart';
 import 'package:nong9live/screens/runs/game_day_screen.dart';
+import 'package:nong9live/widgets/game_widgets.dart';
 import 'package:provider/provider.dart';
 
 import 'helpers.dart';
@@ -244,6 +245,29 @@ void main() {
     }
   });
 
+  testWidgets('all six box score columns fit across a phone', (tester) async {
+    final g = play(dec8, 1);
+    TagLog(store, g).setDone(true);
+    for (final phone in [412.0, 390.0]) {
+      tester.view.physicalSize = Size(phone, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        host(
+          Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: BoxScoreTable(box: stats.boxScore(g), team: 0, store: store),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final table = tester.getRect(find.byType(BoxScoreTable));
+      expect(tester.getRect(find.text('BLK')).right, lessThan(table.right), reason: '$phone wide');
+    }
+  });
+
   testWidgets('pages leave the numbers out until a game is tagged', (tester) async {
     tester.view.physicalSize = const Size(600, 4000);
     tester.view.devicePixelRatio = 1;
@@ -268,6 +292,10 @@ void main() {
     TagLog(store, g).setDone(true);
     await tester.pumpAndSettle();
     expect(find.text('REB'), findsNWidgets(2));
+    final columns = [
+      for (final c in ['PTS', 'AST', '3PM', 'REB', 'STL', 'BLK']) tester.getCenter(find.text(c).first).dx,
+    ];
+    expect(columns, [...columns]..sort(), reason: 'points, assists and threes first');
     expect(find.text('Danny rebound'), findsOneWidget);
 
     // A stand-in key: the same screen type would keep its state.

@@ -73,14 +73,14 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
     final extras = box.extras;
     if (mvp != null) {
       final l = box.lineFor(mvp.id)!;
-      b.writeln('⭐ MVP ${mvp.displayName}: ${l.pts} pts, ${extras ? '${l.reb} reb, ' : ''}${l.ast} ast');
+      b.writeln('⭐ MVP ${mvp.displayName}: ${l.pts} pts, ${l.ast} ast${extras ? ', ${l.reb} reb' : ''}');
     }
     for (var t = 0; t < 2; t++) {
       final lines = box.players[t].entries.toList()..sort((a, c) => c.value.pts.compareTo(a.value.pts));
       b.writeln('\n${g.teams[t].name}');
       for (final e in lines) {
         final p = store.player(e.key);
-        b.writeln('  ${p?.displayName ?? '?'} ${e.value.pts}p ${extras ? '${e.value.reb}r ' : ''}${e.value.ast}a');
+        b.writeln('  ${p?.displayName ?? '?'} ${e.value.pts}p ${e.value.ast}a${extras ? ' ${e.value.reb}r' : ''}');
       }
     }
     if (g.videos.isNotEmpty) b.writeln();
@@ -644,8 +644,8 @@ class _MvpCard extends StatelessWidget {
                     ),
                     Text(player.displayName, style: Theme.of(context).textTheme.headlineSmall),
                     Text(
-                      '${line.pts} PTS · '
-                      '${line.hasExtras ? '${line.reb} REB · ' : ''}${line.ast} AST'
+                      '${line.pts} PTS · ${line.ast} AST'
+                      '${line.hasExtras ? ' · ${line.reb} REB' : ''}'
                       '${line.stl > 0 ? ' · ${line.stl} STL' : ''}${line.blk > 0 ? ' · ${line.blk} BLK' : ''}',
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
