@@ -40,6 +40,10 @@ String eventShort(EventType t, ScoringMode s) => switch (t) {
       EventType.foul => 'FOUL',
     };
 
+/// How many seconds before a play its video starts, so you see it develop. A rebound, steal or block is over quickly; a
+/// basket needs the pass before it.
+int leadIn(EventType type) => type.isExtra ? 3 : 5;
+
 /// The plays a play-by-play lists, each with its place in [events]: only the baskets, or [all] of them. An assist is
 /// shown with its basket. Rebounds, steals and blocks are there only when they count for the game ([extras]).
 List<(int, GameEvent)> playsToList(List<GameEvent> events, {required bool all, required bool extras}) => [

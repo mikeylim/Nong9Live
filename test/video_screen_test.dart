@@ -13,6 +13,7 @@ import 'package:nong9live/screens/game/game_summary_screen.dart';
 import 'package:nong9live/screens/video/video_screen.dart';
 import 'package:nong9live/screens/video/video_widgets.dart';
 import 'package:nong9live/theme/app_theme.dart';
+import 'package:nong9live/widgets/game_widgets.dart';
 import 'package:provider/provider.dart';
 // ignore: depend_on_referenced_packages
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
@@ -204,6 +205,79 @@ void main() {
       expect(tester.getTopLeft(first).dy, lessThan(tester.getTopLeft(last).dy), reason: 'game page: $gamePage');
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 10));
+    }
+  });
+
+  testWidgets('a play tapped on the game page is the one in view with the video, under the same filter', (tester) async {
+    await open(tester, synced: true, gamePage: true);
+    final [jay, danny] = [for (final t in game.teams) store.player(t.playerIds.single)!];
+    store.settings.trackExtras = true;
+    final log = Scorer(store, game, start: DateTime(2026, 12, 15, 20, 1));
+    for (var i = 0; i < 15; i++) {
+      log.log(jay, EventType.rebound);
+    }
+    log.log(danny, EventType.steal);
+    for (var i = 0; i < 15; i++) {
+      log.log(jay, EventType.insideMade);
+    }
+    store.saveGame(game..extrasTagged = true);
+    await tester.pump(const Duration(seconds: 1));
+    final page = find.descendant(of: find.byType(GameSummaryScreen), matching: find.byType(Scrollable)).first;
+    final video = find.byType(VideoScreen);
+    Finder row(String text) => find.descendant(of: video, matching: find.widgetWithText(Card, text));
+    bool marked(Finder card) => tester.widget<Card>(card).shape != null;
+    void inTheMiddle(Finder card) {
+      final list = tester.getRect(find.descendant(of: video, matching: find.byType(SingleChildScrollView)).first);
+      expect(tester.getCenter(card).dy, closeTo(list.center.dy, 60));
+    }
+
+    Future<void> openPlay(Finder play) async {
+      await tester.scrollUntilVisible(play, 150, scrollable: page);
+      await tester.ensureVisible(play);
+      await tester.pump();
+      await tester.tap(play);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    await tester.scrollUntilVisible(find.text('All plays'), 150, scrollable: page);
+    await tester.ensureVisible(find.text('All plays'));
+    await tester.pump();
+    await tester.tap(find.text('All plays'));
+    await tester.pump();
+    await openPlay(find.text('Danny steal'));
+    PlayFilter filter() => tester.widget(find.descendant(of: video, matching: find.byType(PlayFilter)));
+    expect(filter().all, isTrue);
+    expect(marked(row('Danny steal')), isTrue);
+    inTheMiddle(row('Danny steal'));
+
+    // Tapping another play marks that one.
+    await tester.tap(row('Jay rebound').last);
+    await tester.pump();
+    expect([marked(row('Danny steal')), marked(row('Jay rebound').last)], [false, true]);
+
+    // From the baskets, it opens on the baskets.
+    await tester.pageBack();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    await tester.scrollUntilVisible(find.text('Scoring only'), -150, scrollable: page);
+    await tester.ensureVisible(find.text('Scoring only'));
+    await tester.pump();
+    await tester.tap(find.text('Scoring only'));
+    await tester.pump();
+    await openPlay(find.textContaining('Danny hits a three'));
+    expect(filter().all, isFalse);
+    expect(row('Danny steal'), findsNothing);
+    final three = find.descendant(
+      of: video,
+      matching: find.ancestor(of: find.textContaining('Danny hits a three'), matching: find.byType(Card)),
+    );
+    expect(marked(three), isTrue);
+    await tester.pumpWidget(const SizedBox());
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 10)); // the stand-in player gives up on its jump
     }
   });
 

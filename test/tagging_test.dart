@@ -520,6 +520,7 @@ void main() {
     ]);
     expect(list(all: true, extras: false), [EventType.outsideMade, EventType.outsideMiss, EventType.ftMade]);
     expect(playsToList(store.eventsFor(g.id), all: false, extras: true).last.$1, 5, reason: 'for the running score');
+    expect(EventType.values.where((t) => leadIn(t) == 3), TagLog.types, reason: 'the rest start 5 seconds before');
   });
 
   testWidgets('all six box score columns fit across a phone', (tester) async {

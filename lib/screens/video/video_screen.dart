@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -32,6 +33,8 @@ class VideoScreen extends StatefulWidget {
     this.gameId,
     this.startAt,
     this.focusGameId,
+    this.playId,
+    this.allPlays = false,
   });
   final String dayId;
   final String videoLinkId;
@@ -43,6 +46,12 @@ class VideoScreen extends StatefulWidget {
   final DateTime? startAt;
   final String? focusGameId;
 
+  /// The play that was tapped to get here: the list opens on it.
+  final String? playId;
+
+  /// Starts with every play listed instead of the baskets only, like the list it was opened from.
+  final bool allPlays;
+
   @override
   State<VideoScreen> createState() => _VideoScreenState();
 }
@@ -52,10 +61,11 @@ class _VideoScreenState extends State<VideoScreen> {
   StreamSubscription<YoutubePlayerValue>? _player;
   String? _gameFilter;
   String? _playerFilter;
-  bool _allPlays = false;
+  late bool _allPlays = widget.allPlays;
 
-  /// Seconds of lead-in before a play, so you see it develop.
-  static const _leadIn = 5;
+  /// The play the video last jumped to. It's marked in the list.
+  late String? _current = widget.playId;
+  final _currentRow = GlobalKey();
 
   AppStore get _store => context.read<AppStore>();
 
@@ -65,14 +75,24 @@ class _VideoScreenState extends State<VideoScreen> {
     final video = _video!;
     _gameFilter = widget.focusGameId;
     final s = widget.startAt == null ? null : video.secondsAt(widget.startAt!);
+    final play = [
+      for (final g in _gamesShown(_store)) ..._store.eventsFor(g.id),
+    ].where((e) => e.id == widget.playId).firstOrNull;
     _yt = YoutubePlayerController.fromVideoId(
       videoId: video.videoId,
       autoPlay: true,
-      startSeconds: s == null ? null : (s - _leadIn).clamp(0, 1 << 30).toDouble(),
+      startSeconds: s == null ? null : max(0, s - leadIn(play?.type ?? EventType.insideMade)).toDouble(),
       params: const YoutubePlayerParams(showFullscreenButton: true, strictRelatedVideos: true),
     );
     _player = _yt.listen(_onPlayer);
+    _showCurrent();
   }
+
+  /// Scrolls the list so the marked play is in the middle, if it's listed.
+  void _showCurrent() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final row = _currentRow.currentContext;
+    if (row != null) unawaited(Scrollable.ensureVisible(row, alignment: 0.5));
+  });
 
   @override
   void dispose() {
@@ -108,9 +128,13 @@ class _VideoScreenState extends State<VideoScreen> {
     owner != null ? _store.saveGame(owner) : _store.saveGameDay(_day!);
   }
 
-  Future<void> _seek(int seconds) async {
-    await _yt.jumpTo((seconds - _leadIn).clamp(0, 1 << 30).toDouble());
-    await _yt.playVideo();
+  Future<void> _seek(int seconds, EventType type) async {
+    try {
+      await _yt.jumpTo(max(0, seconds - leadIn(type)).toDouble());
+      await _yt.playVideo();
+    } on TimeoutException {
+      // The video can't load. The player says so itself.
+    }
   }
 
   void _setAnchor(DateTime moment, double videoSeconds) {
@@ -194,8 +218,7 @@ class _VideoScreenState extends State<VideoScreen> {
       games.length == 1 ? games.first : games.where((g) => g.id == _gameFilter).firstOrNull;
 
   /// A finished game, or one already being typed in. An AI draft has its own review.
-  bool _canEditBaskets(Game g) =>
-      g.isFinished || (g.isDraft && g.aiDraft == null && _store.eventsFor(g.id).isNotEmpty);
+  bool _canEditBaskets(Game g) => g.isFinished || (g.isDraft && g.aiDraft == null && _store.eventsFor(g.id).isNotEmpty);
 
   /// Opens another screen with the video where it is paused here.
   Future<void> _continueIn(Widget Function(double? at) screen) async {
@@ -275,95 +298,112 @@ class _VideoScreenState extends State<VideoScreen> {
         children: [
           GameVideoPlayer(controller: _yt),
           Expanded(
-            child: ListView(
+            // Not a ListView: that only builds what's on screen, so it can't scroll to a play further down.
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-              children: [
-                if (siblings.length > 1) ...[
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final v in siblings)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              avatar: const Icon(Icons.smart_display_rounded, size: 18),
-                              label: Text(v.title ?? '${owner == null ? 'Video' : 'Part'} ${siblings.indexOf(v) + 1}'),
-                              selected: v.id == video.id,
-                              onSelected: (_) => Navigator.pushReplacement(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => VideoScreen(dayId: day.id, videoLinkId: v.id, gameId: widget.gameId),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (siblings.length > 1) ...[
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final v in siblings)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                avatar: const Icon(Icons.smart_display_rounded, size: 18),
+                                label: Text(
+                                  v.title ?? '${owner == null ? 'Video' : 'Part'} ${siblings.indexOf(v) + 1}',
+                                ),
+                                selected: v.id == video.id,
+                                onSelected: (_) => Navigator.pushReplacement(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => VideoScreen(
+                                      dayId: day.id,
+                                      videoLinkId: v.id,
+                                      gameId: widget.gameId,
+                                      allPlays: _allPlays,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                if (!video.isSynced) ...[_syncCard(cs), const SizedBox(height: 8)],
-                if (games.any(
-                  (g) =>
-                      (_gameFilter == null || _gameFilter == g.id) &&
-                      hasMoreThanScoring(store.eventsFor(g.id), extras: _extras(g)),
-                ))
-                  PlayFilter(all: _allPlays, onChanged: (all) => setState(() => _allPlays = all)),
-                if (games.length > 1)
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Row(
-                      children: [
-                        ChoiceChip(
-                          label: const Text('All games'),
-                          selected: _gameFilter == null,
-                          onSelected: (_) => setState(() => _gameFilter = null),
-                        ),
-                        for (final g in games) ...[
-                          const SizedBox(width: 8),
-                          ChoiceChip(
-                            label: Text(g.title),
-                            selected: _gameFilter == g.id,
-                            onSelected: (_) => setState(() => _gameFilter = g.id),
-                          ),
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                if (players.isNotEmpty)
-                  SizedBox(
-                    height: 58,
-                    child: ListView(
+                    const SizedBox(height: 8),
+                  ],
+                  if (!video.isSynced) ...[_syncCard(cs), const SizedBox(height: 8)],
+                  if (games.any(
+                    (g) =>
+                        (_gameFilter == null || _gameFilter == g.id) &&
+                        hasMoreThanScoring(store.eventsFor(g.id), extras: _extras(g)),
+                  ))
+                    PlayFilter(
+                      all: _allPlays,
+                      onChanged: (all) {
+                        setState(() => _allPlays = all);
+                        _showCurrent();
+                      },
+                    ),
+                  if (games.length > 1)
+                    SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       padding: const EdgeInsets.only(top: 8),
-                      children: [
-                        for (final p in players)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: FilterChip(
-                              avatar: PlayerAvatar(player: p, size: 24),
-                              label: Text(p.displayName),
-                              selected: _playerFilter == p.id,
-                              onSelected: (v) => setState(() => _playerFilter = v ? p.id : null),
-                            ),
+                      child: Row(
+                        children: [
+                          ChoiceChip(
+                            label: const Text('All games'),
+                            selected: _gameFilter == null,
+                            onSelected: (_) => setState(() => _gameFilter = null),
                           ),
-                      ],
+                          for (final g in games) ...[
+                            const SizedBox(width: 8),
+                            ChoiceChip(
+                              label: Text(g.title),
+                              selected: _gameFilter == g.id,
+                              onSelected: (_) => setState(() => _gameFilter = g.id),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ),
-                const SizedBox(height: 8),
-                for (final g in games)
-                  if (_gameFilter == null || _gameFilter == g.id) ..._moments(g, video, cs),
-                if (video.isSynced && store.canEdit)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-                    child: Text(
-                      'Is a play off? Pause where it really happens, then press and hold the play.',
-                      style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                  if (players.isNotEmpty)
+                    SizedBox(
+                      height: 58,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.only(top: 8),
+                        children: [
+                          for (final p in players)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: FilterChip(
+                                avatar: PlayerAvatar(player: p, size: 24),
+                                label: Text(p.displayName),
+                                selected: _playerFilter == p.id,
+                                onSelected: (v) => setState(() => _playerFilter = v ? p.id : null),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-              ],
+                  const SizedBox(height: 8),
+                  for (final g in games)
+                    if (_gameFilter == null || _gameFilter == g.id) ..._moments(g, video, cs),
+                  if (video.isSynced && store.canEdit)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                      child: Text(
+                        'Is a play off? Pause where it really happens, then press and hold the play.',
+                        style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ],
@@ -453,7 +493,17 @@ class _VideoScreenState extends State<VideoScreen> {
       shown++;
       out.add(
         Card(
+          key: e.id == _current ? _currentRow : null,
           margin: const EdgeInsets.only(bottom: 6),
+          color: e.id == _current
+              ? Color.alphaBlend(AppColors.orange.withValues(alpha: 0.2), cs.surfaceContainer)
+              : null,
+          shape: e.id == _current
+              ? RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: const BorderSide(color: AppColors.orange, width: 1.5),
+                )
+              : null,
           child: ListTile(
             dense: true,
             leading: Container(
@@ -485,7 +535,11 @@ class _VideoScreenState extends State<VideoScreen> {
                       const Icon(Icons.play_circle_fill_rounded, color: AppColors.orange),
                     ],
                   ),
-            onTap: sec != null ? () => _seek(sec) : () => toast(context, _noSpot(video)),
+            onTap: () {
+              if (sec == null) return toast(context, _noSpot(video));
+              setState(() => _current = e.id);
+              _seek(sec, e.type);
+            },
             onLongPress: _store.canEdit ? () => _placePlay(g, e, text) : null,
           ),
         ),

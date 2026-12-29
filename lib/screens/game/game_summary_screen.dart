@@ -240,6 +240,7 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
             gameId: runLevel ? null : g.id,
             startAt: g.startedAt,
             focusGameId: g.id,
+            allPlays: _allPlays,
           ),
         ),
       );
@@ -697,6 +698,8 @@ class _PlayList extends StatelessWidget {
                       gameId: own == null ? null : game.id,
                       startAt: e.at,
                       focusGameId: game.id,
+                      playId: e.id,
+                      allPlays: all,
                     ),
                   ),
                 ),
