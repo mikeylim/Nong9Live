@@ -221,22 +221,27 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
     );
   }
 
+  /// Rows of three: totals and record, averages, then the baskets.
   Widget _statGrid(StatsEngine stats, StatLine l, {required bool extras}) {
     String place(double Function(StatLine) value) => switch (stats.rank(widget.playerId, value, range: _range)) {
       (final n, final of) => '${ordinal(n)} of $of',
       null => 'not ranked yet',
     };
-    StatBox average(String label, int Function(StatLine) of, {bool highlight = false}) => StatBox(
-      label: label,
-      value: formatAvg(l.per(of(l))),
-      sub: '${of(l)} total',
-      note: place((x) => x.per(of(x))),
-      highlight: highlight,
-    );
+    StatBox total(String label, int Function(StatLine) of, {bool highlight = false}) =>
+        StatBox(label: label, value: '${of(l)}', sub: place((x) => of(x).toDouble()), highlight: highlight);
+    StatBox average(String label, int Function(StatLine) of) =>
+        StatBox(label: label, value: formatAvg(l.per(of(l))), sub: place((x) => x.per(of(x))));
     // Percentages mean nothing until misses are logged too: with only makes they'd all read 100%.
     final misses = l.fga > l.fgm || l.fta > l.ftm;
     final boxes = [
-      average('PPG', (x) => x.pts, highlight: true),
+      total('PTS', (x) => x.pts, highlight: true),
+      total('AST', (x) => x.ast),
+      StatBox(
+        label: 'Record',
+        value: '${l.wins}-${l.losses}',
+        sub: '${formatWinRate(l.winPct)} of ${l.gp} game${l.gp == 1 ? '' : 's'}',
+      ),
+      average('PPG', (x) => x.pts),
       average('APG', (x) => x.ast),
       average('Created', (x) => x.created),
       if (extras) ...[
@@ -244,19 +249,14 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
         average('SPG', (x) => x.stl),
         average('BPG', (x) => x.blk),
       ],
-      StatBox(label: 'Record', value: '${l.wins}-${l.losses}', sub: '${formatPct(l.winPct)} wins'),
+      StatBox(label: '2PM', value: '${l.inM}', sub: 'twos made'),
+      StatBox(label: '3PM', value: '${l.outM}', sub: 'threes made'),
+      StatBox(label: 'Game winners', value: '${l.winners}', sub: 'winning baskets'),
       if (misses) ...[
         StatBox(label: 'FG%', value: formatPct(l.fgPct), sub: '${l.fgm}/${l.fga}'),
         StatBox(label: '3P%', value: formatPct(l.outPct), sub: '${l.outM}/${l.outA}'),
         StatBox(label: 'FT%', value: formatPct(l.ftPct), sub: '${l.ftm}/${l.fta}'),
-        StatBox(label: 'GP', value: '${l.gp}', sub: l.gp == 1 ? 'game' : 'games'),
-      ] else ...[
-        StatBox(label: '2PM', value: '${l.inM}', sub: 'twos made'),
-        StatBox(label: '3PM', value: '${l.outM}', sub: 'threes made'),
-        StatBox(label: 'GP', value: '${l.gp}', sub: l.gp == 1 ? 'game' : 'games'),
       ],
-      StatBox(label: 'Winners', value: '${l.winners}', sub: 'winning shots'),
-      StatBox(label: 'Late pts', value: '${l.latePts}', sub: 'end of games'),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -275,8 +275,7 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
           child: Text(
-            'Created: own points plus points scored off their passes, per game. '
-            'Late: points once a team is ${StatLine.lateMargin} or fewer from winning.',
+            'Created: own points plus points scored off their passes, per game.',
             style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ),

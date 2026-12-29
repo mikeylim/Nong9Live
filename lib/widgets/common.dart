@@ -151,18 +151,29 @@ class EmptyState extends StatelessWidget {
 
 /// Small label + big number.
 class StatBox extends StatelessWidget {
-  const StatBox({super.key, required this.label, required this.value, this.sub, this.note, this.highlight = false});
+  const StatBox({super.key, required this.label, required this.value, this.sub, this.highlight = false});
   final String label;
   final String value;
   final String? sub;
-
-  /// A second small line, e.g. where the player ranks.
-  final String? note;
   final bool highlight;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    // One line each, a little smaller where the box is narrow. The blank text keeps the line's
+    // full height, so boxes side by side stay the same size.
+    Widget fit(String text, TextStyle style) => Stack(
+      children: [
+        SizedBox(width: double.infinity, child: Text(' ', style: style)),
+        Positioned.fill(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(text, maxLines: 1, style: style),
+          ),
+        ),
+      ],
+    );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       decoration: BoxDecoration(
@@ -173,19 +184,13 @@ class StatBox extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
+          fit(
             label.toUpperCase(),
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: cs.onSurfaceVariant),
+            TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(value, style: scoreStyle(28, color: highlight ? AppColors.orange : cs.onSurface, weight: FontWeight.w800)),
-          ),
-          for (final t in [sub, note])
-            if (t != null)
-              Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+          fit(value, scoreStyle(28, color: highlight ? AppColors.orange : cs.onSurface, weight: FontWeight.w800)),
+          if (sub != null) fit(sub!, TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
         ],
       ),
     );

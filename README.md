@@ -54,8 +54,8 @@ MVP), and all stats recalculate.
 - **Profiles:** photo or custom cartoon avatar, nickname, jersey number,
   positions, height and weight, shooting hand, bio. Sort the crew by team, name
   or stats.
-- **Player page:** averages with crew rank, career highs, streaks, points
-  created, last 5 games, winning shots and late points, who sets up whom, best
+- **Player page:** totals and averages with crew rank, career highs,
+  streaks, points created, game winners, last 5 games, who sets up whom, best
   teammates, record against each team, points chart, game log.
 - **Play style and scouting report** are worked out from recorded games and
   appear after 3 games (*Minimum games for averages* in Settings).

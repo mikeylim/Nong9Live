@@ -1,5 +1,3 @@
-import 'dart:math' show max;
-
 import 'package:flutter/material.dart' show Color;
 
 import '../data/app_store.dart';
@@ -22,10 +20,6 @@ class StatLine {
 
   /// Points teammates scored off this player's passes.
   int assistPts = 0;
-
-  /// Points scored once a team was [lateMargin] or fewer from winning (games to a target score only).
-  int latePts = 0;
-  static const lateMargin = 3;
 
   /// Shots that won a game to a target score.
   int winners = 0;
@@ -108,7 +102,6 @@ class StatLine {
     airballs += o.airballs;
     assisted += o.assisted;
     assistPts += o.assistPts;
-    latePts += o.latePts;
     winners += o.winners;
   }
 }
@@ -358,22 +351,17 @@ class StatsEngine {
         if (e.type == EventType.assist) e.linkedId,
     };
     final byId = {for (final e in events) e.id: e};
-    final target = g.rules.targetScore;
-    final score = [0, 0];
     // Credit the player even if they were moved between teams mid-game.
     StatLine lineOf(String pid, int team) =>
         players[team][pid] ?? players[1 - team][pid] ?? (players[team][pid] = StatLine()..gp = 1);
     for (final e in events) {
       if (e.team < 0 || e.team > 1) continue;
-      final late = target != null && max(score[0], score[1]) >= target - StatLine.lateMargin;
-      score[e.team] += e.points;
       if (e.type.isExtra && !extras) continue;
       totals[e.team].add(e);
       final pid = e.playerId;
       if (pid == null) continue;
       final line = lineOf(pid, e.team);
       line.add(e);
-      if (late) line.latePts += e.points;
       if (e.type == EventType.assist) line.assistPts += byId[e.linkedId]?.points ?? 0;
       if (e.type.isMade && e.type.isFieldGoal && passedTo.contains(e.id)) line.assisted++;
     }
@@ -608,7 +596,8 @@ class StatsEngine {
     return (to: most(to), from: most(from));
   }
 
-  /// [playerId]'s numbers against each set team they've faced.
+  /// [playerId]'s numbers against each set team they've faced. Their own team isn't one of them, even if they
+  /// played against it once as a sub.
   List<(Team, StatLine)> versus(String playerId, {StatsRange range = StatsRange.allTime, DateTime? now}) {
     final lines = <String, StatLine>{};
     for (final l in gameLog(playerId, range: range, now: now)) {
@@ -617,7 +606,7 @@ class StatsEngine {
     }
     return [
       for (final t in [...store.teams, ...store.pastTeams])
-        if (lines[t.id] case final line?) (t, line),
+        if (lines[t.id] case final line? when !t.playerIds.contains(playerId)) (t, line),
     ];
   }
 

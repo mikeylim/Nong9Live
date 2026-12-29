@@ -9,6 +9,7 @@ import 'package:nong9live/models/game_event.dart';
 import 'package:nong9live/models/player.dart';
 import 'package:nong9live/models/team.dart';
 import 'package:nong9live/screens/players/player_detail_screen.dart';
+import 'package:nong9live/widgets/common.dart';
 import 'package:provider/provider.dart';
 
 import 'helpers.dart';
@@ -66,16 +67,15 @@ void main() {
     expect(of('Di').created, 2, reason: 'no points, one pass for two');
   });
 
-  test('winning shots and late points only count in games to a score', () {
+  test('winning shots only count in games to a score', () {
     play(1, win);
-    StatLine bo() => stats.career(p['Bo']!.id);
-    expect((bo().winners, bo().latePts), (1, 2), reason: 'at 6-2 the three is not late yet; at 9-2 the two is');
+    int bo() => stats.career(p['Bo']!.id).winners;
+    expect(bo(), 1);
     play(2, win, to: null);
     play(3, win.sublist(0, 4)); // stopped at 9-2: nobody hit a winner
-    expect((bo().winners, bo().latePts), (1, 2));
-    // Light catches up late and loses anyway.
+    expect(bo(), 1);
     play(4, [...win.sublist(0, 4), ('Cy', null, 3), ('Ann', null, 3)]);
-    expect((stats.career(p['Cy']!.id).latePts, stats.career(p['Cy']!.id).winners), (3, 0));
+    expect(stats.career(p['Cy']!.id).winners, 0);
     expect(stats.career(p['Ann']!.id).winners, 1);
   });
 
@@ -105,6 +105,30 @@ void main() {
     final [(team, line)] = stats.versus(p['Ann']!.id);
     expect((team.name, line.gp, line.wins, line.losses, line.pts), ('Light', 2, 2, 0, 12));
     expect(stats.versus(p['New']!.id), isEmpty);
+
+    // Bo subs for Light against Bo's own team: it counts for Bo, but Dark isn't an opponent.
+    final g = play(3, win);
+    g.teams[0].playerIds.remove(p['Bo']!.id);
+    g.teams[1].playerIds.add(p['Bo']!.id);
+    store.saveGame(g);
+    expect(stats.career(p['Bo']!.id).gp, 3);
+    expect([for (final (t, l) in stats.versus(p['Bo']!.id)) (t.name, l.gp)], [('Light', 2)]);
+  });
+
+  testWidgets('stat boxes shrink long text to one line and stay the same height', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Row(
+          children: [
+            SizedBox(width: 90, child: StatBox(label: 'PTS', value: '6', sub: '1st of 4')),
+            SizedBox(width: 90, child: StatBox(label: 'Game winners', value: '1', sub: 'winning baskets')),
+          ],
+        ),
+      ),
+    );
+    final [a, b] = [for (final e in find.byType(StatBox).evaluate()) e.size!];
+    expect(a, b);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the player page shows them, at a phone\'s width', (tester) async {
@@ -131,7 +155,12 @@ void main() {
     await open('Ann');
     expect(find.text('CREATED'), findsNWidgets(1));
     expect(find.text('11.0'), findsOneWidget);
-    expect(find.text('1st of 4'), findsNWidgets(3), reason: 'points, assists and points created');
+    expect(find.text('1st of 4'), findsNWidgets(5), reason: 'points and assists, total and per game, and created');
+    expect(
+      [for (final b in tester.widgetList<StatBox>(find.byType(StatBox))) '${b.label} ${b.value}'],
+      ['PTS 30', 'AST 10', 'Record 5-0', 'PPG 6.0', 'APG 2.0', 'Created 11.0', '2PM 0', '3PM 10', 'Game winners 0'],
+    );
+    expect(find.text('100% of 5 games'), findsOneWidget);
     expect(find.textContaining('LAST 5 GAMES'), findsNothing, reason: 'five games are all of them');
     expect(find.text('Sets up most'), findsOneWidget);
     expect(find.text('10 baskets'), findsOneWidget);
