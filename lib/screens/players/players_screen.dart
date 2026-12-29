@@ -11,23 +11,18 @@ import '../teams/teams_view.dart';
 import 'player_detail_screen.dart';
 import 'player_edit_screen.dart';
 
-/// How the Players screen is ordered: by name, grouped by team, or by a stat (best first).
-enum PlayerSort {
-  team('Team'),
-  name('A–Z'),
-  points('PPG', StatCategory.points),
-  assists('APG', StatCategory.assists),
-  winPct('WIN%', StatCategory.winPct),
-  wins('W', StatCategory.wins),
-  threes('3PM', StatCategory.threes),
-  rebounds('RPG', StatCategory.rebounds),
-  steals('SPG', StatCategory.steals),
-  blocks('BPG', StatCategory.blocks);
+/// How the Players screen is ordered: grouped by team, by name, or by a stat (best first).
+typedef PlayerSort = (String label, StatCategory? stat);
 
-  const PlayerSort(this.label, [this.stat]);
-  final String label;
-  final StatCategory? stat;
-}
+const PlayerSort _byTeam = ('👕 Team', null);
+const PlayerSort _byName = ('🔤 A–Z', null);
+
+/// Team and name first, then the leaderboards' stats, in the same order.
+List<PlayerSort> _sorts({required bool extras}) => [
+  _byTeam,
+  _byName,
+  for (final c in StatCategory.shown(extras: extras)) ('${c.emoji} ${c.short}', c),
+];
 
 class PlayersScreen extends StatefulWidget {
   const PlayersScreen({super.key});
@@ -40,18 +35,18 @@ class _PlayersScreenState extends State<PlayersScreen> {
   String _query = '';
   bool _showArchived = false;
   bool _teams = false;
-  PlayerSort _sort = PlayerSort.team;
+  PlayerSort _sort = _byTeam;
 
   /// [players] (already by name) in the chosen order, in groups: one per team when sorting by team, else just one
   /// without a title.
   List<(String?, List<Player>)> _groups(AppStore store, StatsEngine stats, List<Player> players) {
-    if (_sort == PlayerSort.team && store.teams.isNotEmpty) {
+    if (_sort == _byTeam && store.teams.isNotEmpty) {
       return [
         for (final t in store.teams) (t.name, players.where((p) => store.teamOf(p.id)?.id == t.id).toList()),
         ('No team', players.where((p) => store.teamOf(p.id) == null).toList()),
       ].where((g) => g.$2.isNotEmpty).toList();
     }
-    final stat = _sort.stat;
+    final stat = _sort.$2;
     if (stat == null) return [(null, players)];
     final minGames = stat.isTotal ? 1 : store.settings.minGamesForLeaders;
     // Like the leaderboards: too few games to qualify goes after everyone who does, no games goes last.
@@ -87,12 +82,9 @@ class _PlayersScreenState extends State<PlayersScreen> {
         .toList();
     final hasArchived = store.allPlayers.any((p) => p.archived);
     final minGames = store.settings.minGamesForLeaders;
-    final sorts = [
-      for (final s in PlayerSort.values)
-        if (store.settings.trackExtras || !(s.stat?.isExtra ?? false)) s,
-    ];
-    if (!sorts.contains(_sort)) _sort = PlayerSort.name;
-    final stat = _sort.stat;
+    final sorts = _sorts(extras: store.settings.trackExtras);
+    if (!sorts.contains(_sort)) _sort = _byName;
+    final stat = _sort.$2;
     final someUnder = stat != null && !stat.isTotal && players.any((p) => stats.career(p.id).gp < minGames);
 
     return Scaffold(
@@ -182,7 +174,7 @@ class _PlayersScreenState extends State<PlayersScreen> {
                       itemBuilder: (_, i) {
                         final s = sorts[i];
                         return ChoiceChip(
-                          label: Text(s.label),
+                          label: Text(s.$1),
                           selected: s == _sort,
                           onSelected: (_) => setState(() => _sort = s),
                         );

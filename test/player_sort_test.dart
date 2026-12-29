@@ -109,20 +109,39 @@ void main() {
     expect(find.text('NO TEAM · 1'), findsOneWidget);
     expect(order(tester).last, 'Guest');
 
-    await sortBy(tester, 'A–Z');
+    await sortBy(tester, '🔤 A–Z');
     expect(find.text('DARK · 2'), findsNothing);
     expect(order(tester), ['Ann', 'Bo', 'Cy', 'Di', 'Guest']);
 
-    await sortBy(tester, 'PPG');
+    await sortBy(tester, '🏀 PPG');
     expect(order(tester), ['Di', 'Bo', 'Cy', 'Ann', 'Guest'], reason: 'ties by name, nobody without games on top');
-    await sortBy(tester, 'APG');
+    await sortBy(tester, '🎯 APG');
     expect(order(tester), ['Cy', 'Ann', 'Bo', 'Di', 'Guest']);
-    await sortBy(tester, 'WIN%');
+    await sortBy(tester, '🏆 WIN%');
     expect(order(tester), ['Cy', 'Di', 'Ann', 'Bo', 'Guest']);
 
-    await sortBy(tester, 'Team');
+    await sortBy(tester, '💯 PTS');
+    expect(order(tester), ['Di', 'Bo', 'Cy', 'Ann', 'Guest']);
+    expect(find.text('12'), findsOneWidget, reason: 'the total is on the card');
+    await sortBy(tester, '📅 GP');
+    expect(order(tester).last, 'Guest');
+
+    await sortBy(tester, '👕 Team');
     expect(find.text('DARK · 2'), findsOneWidget);
-    expect(find.text('RPG'), findsNothing);
+    expect(find.textContaining('RPG'), findsNothing);
+  });
+
+  testWidgets('players sort by the same stats as the leaderboards, in the same order', (tester) async {
+    Future<List<String>> chips(Widget screen) async {
+      await open(tester, screen);
+      tester.view.physicalSize = const Size(5000, 4200); // wide enough for every chip at once
+      await tester.pumpAndSettle();
+      return [for (final c in tester.widgetList<ChoiceChip>(find.byType(ChoiceChip))) (c.label as Text).data!];
+    }
+
+    final leaderboards = await chips(const StatsScreen());
+    expect(leaderboards, hasLength(StatCategory.shown(extras: false).length));
+    expect(await chips(const PlayersScreen()), ['👕 Team', '🔤 A–Z', ...leaderboards]);
   });
 
   testWidgets('a crew without teams just sees everyone by name', (tester) async {
@@ -140,10 +159,10 @@ void main() {
     store.saveTeam(dark);
     play(4, ['Hot'], ['Ann', 'Bo'], [for (var i = 0; i < 5; i++) ('Hot', null)]);
     await open(tester, const PlayersScreen());
-    await sortBy(tester, 'PPG');
+    await sortBy(tester, '🏀 PPG');
     expect(order(tester), ['Di', 'Cy', 'Bo', 'Ann', 'Hot', 'Guest']);
     expect(find.text('Players with fewer than 3 games come last.'), findsOneWidget);
-    await sortBy(tester, 'W');
+    await sortBy(tester, '👑 W');
     expect(find.text('Players with fewer than 3 games come last.'), findsNothing);
   });
 

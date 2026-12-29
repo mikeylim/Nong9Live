@@ -225,7 +225,7 @@ void main() {
         await open(tester, const PlayersScreen());
         await tester.drag(find.byType(ChoiceChip).first, const Offset(-900, 0));
         await tester.pumpAndSettle();
-        expect(find.text('RPG'), some);
+        expect(find.textContaining('RPG'), some);
       });
     }
   });
