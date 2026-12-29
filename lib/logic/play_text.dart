@@ -40,6 +40,19 @@ String eventShort(EventType t, ScoringMode s) => switch (t) {
       EventType.foul => 'FOUL',
     };
 
+/// The plays a play-by-play lists, each with its place in [events]: only the baskets, or [all] of them. An assist is
+/// shown with its basket. Rebounds, steals and blocks are there only when they count for the game ([extras]).
+List<(int, GameEvent)> playsToList(List<GameEvent> events, {required bool all, required bool extras}) => [
+  for (final (i, e) in events.indexed)
+    if (e.points > 0 ||
+        (all && !(e.type == EventType.assist && e.linkedId != null) && (extras || !e.type.isExtra)))
+      (i, e),
+];
+
+/// Whether there's more to list than the baskets. If not, "Scoring only" and "All plays" would be the same.
+bool hasMoreThanScoring(List<GameEvent> events, {required bool extras}) =>
+    playsToList(events, all: true, extras: extras).any((p) => p.$2.points == 0);
+
 /// Running score after each event (same order as [events]).
 List<List<int>> runningScores(List<GameEvent> events) {
   final s = [0, 0];

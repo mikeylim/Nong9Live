@@ -172,6 +172,24 @@ class AvatarStack extends StatelessWidget {
   }
 }
 
+/// Baskets only, or every play. Both choices are always in sight, with the current one lit.
+class PlayFilter extends StatelessWidget {
+  const PlayFilter({super.key, required this.all, required this.onChanged});
+  final bool all;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SegmentedButton<bool>(
+    style: const ButtonStyle(visualDensity: VisualDensity.compact, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+    segments: const [
+      ButtonSegment(value: false, label: Text('Scoring only')),
+      ButtonSegment(value: true, label: Text('All plays')),
+    ],
+    selected: {all},
+    onSelectionChanged: (v) => onChanged(v.first),
+  );
+}
+
 /// Box score for one team with a frozen name column.
 ///
 /// Only what the crew writes down for every game. Misses, free throws,

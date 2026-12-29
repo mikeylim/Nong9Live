@@ -16,6 +16,7 @@ import '../../models/game_event.dart';
 import '../../models/player.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/game_widgets.dart';
 import '../game/baskets_screen.dart';
 import '../game/tag_screen.dart';
 import '../review/edit_teams.dart';
@@ -51,7 +52,7 @@ class _VideoScreenState extends State<VideoScreen> {
   StreamSubscription<YoutubePlayerValue>? _player;
   String? _gameFilter;
   String? _playerFilter;
-  bool _highlightsOnly = true;
+  bool _allPlays = false;
 
   /// Seconds of lead-in before a play, so you see it develop.
   static const _leadIn = 5;
@@ -303,35 +304,34 @@ class _VideoScreenState extends State<VideoScreen> {
                   const SizedBox(height: 8),
                 ],
                 if (!video.isSynced) ...[_syncCard(cs), const SizedBox(height: 8)],
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      FilterChip(
-                        label: const Text('Highlights'),
-                        selected: _highlightsOnly,
-                        onSelected: (v) => setState(() => _highlightsOnly = v),
-                      ),
-                      if (games.length > 1) ...[
-                        const SizedBox(width: 8),
+                if (games.any(
+                  (g) =>
+                      (_gameFilter == null || _gameFilter == g.id) &&
+                      hasMoreThanScoring(store.eventsFor(g.id), extras: _extras(g)),
+                ))
+                  PlayFilter(all: _allPlays, onChanged: (all) => setState(() => _allPlays = all)),
+                if (games.length > 1)
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                      children: [
                         ChoiceChip(
                           label: const Text('All games'),
                           selected: _gameFilter == null,
                           onSelected: (_) => setState(() => _gameFilter = null),
                         ),
-                      ],
-                      if (games.length > 1)
                         for (final g in games) ...[
-                        const SizedBox(width: 8),
-                        ChoiceChip(
-                          label: Text(g.title),
-                          selected: _gameFilter == g.id,
-                          onSelected: (_) => setState(() => _gameFilter = g.id),
-                        ),
+                          const SizedBox(width: 8),
+                          ChoiceChip(
+                            label: Text(g.title),
+                            selected: _gameFilter == g.id,
+                            onSelected: (_) => setState(() => _gameFilter = g.id),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
                 if (players.isNotEmpty)
                   SizedBox(
                     height: 58,
@@ -404,11 +404,14 @@ class _VideoScreenState extends State<VideoScreen> {
     );
   }
 
+  /// Whether rebounds, steals and blocks count for [g], so they're listed.
+  bool _extras(Game g) => context.read<StatsEngine>().boxScore(g).extras;
+
   List<Widget> _moments(Game g, VideoLink video, ColorScheme cs) {
     final store = _store;
     final events = store.eventsFor(g.id);
     final running = runningScores(events);
-    final extras = context.read<StatsEngine>().boxScore(g).extras;
+    final extras = _extras(g);
     final out = <Widget>[
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
@@ -436,10 +439,7 @@ class _VideoScreenState extends State<VideoScreen> {
       ),
     ];
     var shown = 0;
-    for (var i = 0; i < events.length; i++) {
-      final e = events[i];
-      if (e.type == EventType.assist && e.linkedId != null) continue;
-      if (e.type.isExtra && !extras) continue;
+    for (final (i, e) in playsToList(events, all: _allPlays, extras: extras)) {
       if (_playerFilter != null && e.playerId != _playerFilter) {
         // keep assists by the filtered player visible through their shot
         final assist = events.where(
@@ -447,8 +447,6 @@ class _VideoScreenState extends State<VideoScreen> {
         );
         if (assist.isEmpty) continue;
       }
-      final highlight = e.points > 0 || e.airball || e.type == EventType.block || e.type == EventType.steal;
-      if (_highlightsOnly && !highlight) continue;
       final assist = events.where((x) => x.linkedId == e.id && x.type == EventType.assist).firstOrNull;
       final sec = video.secondsFor(e);
       final text = playText(e, g, store.player(e.playerId), assist: store.player(assist?.playerId));
@@ -466,7 +464,10 @@ class _VideoScreenState extends State<VideoScreen> {
                 borderRadius: BorderRadius.circular(3),
               ),
             ),
-            title: Text(text, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+            title: Text(
+              text,
+              style: TextStyle(fontWeight: e.points > 0 ? FontWeight.w700 : FontWeight.w500, fontSize: 14),
+            ),
             subtitle: Text(
               '${running[i][0]}-${running[i][1]}'
               '${sec == null && video.isSynced ? ' · not in the video' : ''}',

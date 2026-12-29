@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nong9live/cloud/ai_jobs.dart';
 import 'package:nong9live/data/app_store.dart';
 import 'package:nong9live/logic/play_style.dart';
+import 'package:nong9live/logic/play_text.dart';
 import 'package:nong9live/logic/stats.dart';
 import 'package:nong9live/logic/tag_log.dart';
 import 'package:nong9live/models/ai_draft.dart';
@@ -485,6 +486,42 @@ void main() {
     }
   });
 
+  test('scoring only is baskets, each with its assist; the rest is under all plays', () {
+    final g = Game(
+      id: newId(),
+      gameDayId: dec8.id,
+      number: 9,
+      rules: GameRules(),
+      teams: [
+        TeamSide(name: 'Black', colorValue: shirtBlack, playerIds: [p['Jay']!.id, p['Danny']!.id]),
+        TeamSide(name: 'White', colorValue: shirtWhite, playerIds: [p['Chris']!.id]),
+      ],
+    );
+    store.saveGame(g);
+    final log = Scorer(store, g);
+    final three = log.log(p['Jay'], EventType.outsideMade);
+    log.log(p['Danny'], EventType.assist, linkedId: three.id);
+    List<EventType> list({required bool all, bool extras = true}) => [
+      for (final (_, e) in playsToList(store.eventsFor(g.id), all: all, extras: extras)) e.type,
+    ];
+    expect(hasMoreThanScoring(store.eventsFor(g.id), extras: true), isFalse);
+    log
+      ..log(p['Chris'], EventType.steal)
+      ..log(p['Chris'], EventType.outsideMiss, airball: true)
+      ..log(p['Danny'], EventType.block)
+      ..log(p['Danny'], EventType.ftMade);
+    expect(list(all: false), [EventType.outsideMade, EventType.ftMade]);
+    expect(list(all: true), [
+      EventType.outsideMade,
+      EventType.steal,
+      EventType.outsideMiss,
+      EventType.block,
+      EventType.ftMade,
+    ]);
+    expect(list(all: true, extras: false), [EventType.outsideMade, EventType.outsideMiss, EventType.ftMade]);
+    expect(playsToList(store.eventsFor(g.id), all: false, extras: true).last.$1, 5, reason: 'for the running score');
+  });
+
   testWidgets('all six box score columns fit across a phone', (tester) async {
     final g = play(dec8, 1);
     TagLog(store, g).setDone(true);
@@ -520,9 +557,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('REB'), findsNothing);
     expect(find.textContaining("haven't been added for this game yet"), findsOneWidget);
-    await tester.tap(find.text('All plays'));
-    await tester.pumpAndSettle();
     expect(find.text('Danny rebound'), findsNothing);
+    expect(find.text('All plays'), findsNothing, reason: 'only baskets, so there is nothing to switch to');
     await tester.tap(find.byType(PopupMenuButton<String>).first);
     await tester.pumpAndSettle();
     expect(find.text('Tag rebounds, steals & blocks'), findsOneWidget);
@@ -536,7 +572,16 @@ void main() {
       for (final c in ['PTS', 'AST', '3PM', 'REB', 'STL', 'BLK']) tester.getCenter(find.text(c).first).dx,
     ];
     expect(columns, [...columns]..sort(), reason: 'points, assists and threes first');
+    expect(find.text('Danny rebound'), findsNothing, reason: 'baskets only, to start with');
+    expect(find.textContaining('Jay scores inside'), findsNWidgets(2));
+    await tester.tap(find.text('All plays'));
+    await tester.pumpAndSettle();
     expect(find.text('Danny rebound'), findsOneWidget);
+    expect(find.textContaining('Jay scores inside'), findsNWidgets(2));
+    expect(find.text('Scoring only'), findsOneWidget, reason: 'both choices stay in sight');
+    await tester.tap(find.text('Scoring only'));
+    await tester.pumpAndSettle();
+    expect(find.text('Danny rebound'), findsNothing);
 
     // A stand-in key: the same screen type would keep its state.
     await tester.pumpWidget(host(PlayerDetailScreen(key: UniqueKey(), playerId: p['Danny']!.id)));

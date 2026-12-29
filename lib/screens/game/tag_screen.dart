@@ -476,7 +476,7 @@ class _TagScreenState extends State<TagScreen> {
     visualDensity: VisualDensity.compact,
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6)),
-    textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+    textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: bodyFont, fontSize: 12.5, fontWeight: FontWeight.w700)),
   );
 
   /// One of the AI's plays: watch it, then tap who it was.

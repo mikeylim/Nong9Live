@@ -413,14 +413,11 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                     style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12.5),
                   ),
                 ),
-              SectionHeader(
-                'Play-by-play',
-                padding: const EdgeInsets.fromLTRB(4, 16, 0, 6),
-                trailing: TextButton(
-                  onPressed: () => setState(() => _allPlays = !_allPlays),
-                  child: Text(_allPlays ? 'Scoring only' : 'All plays'),
-                ),
-              ),
+              const SectionHeader('Play-by-play', padding: EdgeInsets.fromLTRB(4, 24, 0, 10)),
+              if (hasMoreThanScoring(events, extras: box.extras)) ...[
+                PlayFilter(all: _allPlays, onChanged: (all) => setState(() => _allPlays = all)),
+                const SizedBox(height: 10),
+              ],
               _PlayList(game: g, events: events, all: _allPlays, extras: box.extras),
             ],
           ),
@@ -680,13 +677,8 @@ class _PlayList extends StatelessWidget {
     // First basket on top, like the video's list: the score and the video times both count up. Members following a
     // live game get the latest on top instead.
     final live = game.isLive && !game.isFixing;
-    for (var n = 0; n < events.length; n++) {
-      final i = live ? events.length - 1 - n : n;
-      final e = events[i];
-      final isHighlight = e.points > 0 || e.airball || e.type == EventType.block || e.type == EventType.steal;
-      if (e.linkedId != null && e.type == EventType.assist) continue; // shown with the shot
-      if (e.type.isExtra && !extras) continue;
-      if (!all && !isHighlight) continue;
+    final plays = playsToList(events, all: all, extras: extras);
+    for (final (i, e) in live ? plays.reversed : plays) {
       final assist = events.where((x) => x.linkedId == e.id && x.type == EventType.assist).firstOrNull;
       // The game's own video first; older runs kept videos on the run.
       final own = e.untimed ? null : videoCovering(game.videos, e.at);
@@ -746,7 +738,11 @@ class _PlayList extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                 ],
-                Text('${running[i][0]}-${running[i][1]}', style: scoreStyle(18, weight: FontWeight.w700)),
+                // The score stands out where it changes.
+                Text(
+                  '${running[i][0]}-${running[i][1]}',
+                  style: scoreStyle(18, weight: FontWeight.w700, color: e.points > 0 ? null : cs.outline),
+                ),
               ],
             ),
           ),
