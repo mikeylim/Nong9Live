@@ -56,6 +56,31 @@
       window.nong9HomeTip = !apple || onHomeScreen ? '' : inChatApp ? 'openInSafari' : 'addToHome';
     })();
   </script>
+  <script>
+    // Flutter's web engine remembers the small height it had while the keyboard was open. Close the keyboard with
+    // Android's Back and the app stays that small, with an empty bottom half on every screen. It only measures when
+    // the browser reports a new size, so once the keyboard is gone this reports the size again.
+    (function () {
+      var screen = window.visualViewport;
+      if (!screen) return;
+      var timers = [];
+      function measure() {
+        var keyboardOpen = window.innerHeight - screen.height * screen.scale > 120;
+        if (!keyboardOpen) screen.dispatchEvent(new Event('resize'));
+      }
+      function measureSoon(event) {
+        if (!event.isTrusted) return; // our own report
+        timers.forEach(clearTimeout);
+        // More than once: the app has to draw a frame first, and Android slides the keyboard away.
+        timers = [100, 400, 1200].map(function (ms) { return setTimeout(measure, ms); });
+      }
+      screen.addEventListener('resize', measureSoon);
+      ['resize', 'focus', 'focusout', 'pageshow'].forEach(function (name) {
+        window.addEventListener(name, measureSoon);
+      });
+      document.addEventListener('visibilitychange', measureSoon);
+    })();
+  </script>
 </head>
 <body>
   <div id="leave-kakao" hidden>
