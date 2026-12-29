@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -171,6 +173,9 @@ class AvatarStack extends StatelessWidget {
 }
 
 /// Box score for one team with a frozen name column.
+///
+/// Only what the crew writes down for every game. Misses, free throws,
+/// turnovers and fouls aren't, so their columns would read 100% or 0.
 class BoxScoreTable extends StatelessWidget {
   const BoxScoreTable({super.key, required this.box, required this.team, required this.store, this.onPlayerTap});
   final BoxScore box;
@@ -180,7 +185,7 @@ class BoxScoreTable extends StatelessWidget {
 
   static const _rowH = 46.0;
   static const _headH = 34.0;
-  static const _nameW = 138.0;
+  static const _minNameW = 138.0;
 
   @override
   Widget build(BuildContext context) {
@@ -197,12 +202,9 @@ class BoxScoreTable extends StatelessWidget {
       if (extras) ('REB', 42, (l) => '${l.reb}'),
       ('AST', 42, (l) => '${l.ast}'),
       if (extras) ...[('STL', 42, (l) => '${l.stl}'), ('BLK', 42, (l) => '${l.blk}')],
-      ('TO', 38, (l) => '${l.tov}'),
-      ('PF', 38, (l) => '${l.pf}'),
-      ('FG', 56, (l) => '${l.fgm}-${l.fga}'),
-      (scoring == ScoringMode.standard ? '3P' : 'LONG', 56, (l) => '${l.outM}-${l.outA}'),
-      ('FT', 52, (l) => '${l.ftm}-${l.fta}'),
+      (scoring == ScoringMode.standard ? '3PM' : 'LONG', 50, (l) => '${l.outM}'),
     ];
+    final colsW = cols.fold<double>(8, (w, c) => w + c.$2);
 
     TextStyle head = TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: cs.onSurfaceVariant);
     Widget cell(String text, double w, {bool bold = false, Color? color}) => SizedBox(
@@ -248,97 +250,100 @@ class BoxScoreTable extends StatelessWidget {
               ],
             ),
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: _nameW,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      height: _headH,
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 14),
-                        child: Align(alignment: Alignment.centerLeft, child: Text('PLAYER', style: head)),
-                      ),
-                    ),
-                    for (final e in entries)
-                      InkWell(
-                        onTap: store.player(e.key) == null || onPlayerTap == null
-                            ? null
-                            : () => onPlayerTap!(store.player(e.key)!),
-                        child: SizedBox(
-                          height: _rowH,
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 12),
-                            child: Row(
-                              children: [
-                                PlayerAvatar(player: store.player(e.key), size: 26),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    store.player(e.key)?.displayName ?? 'Unknown',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                                  ),
-                                ),
-                                if (isMvp == e.key)
-                                  const Padding(
-                                    padding: EdgeInsets.only(left: 2, right: 4),
-                                    child: Icon(Icons.star_rounded, color: AppColors.gold, size: 16),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    Container(
-                      height: _rowH,
-                      decoration: BoxDecoration(border: Border(top: BorderSide(color: cs.outlineVariant))),
-                      padding: const EdgeInsets.only(left: 14),
-                      alignment: Alignment.centerLeft,
-                      child: Text('TEAM', style: head.copyWith(color: cs.onSurface)),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
+          LayoutBuilder(
+            builder: (context, size) => Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  // Names get the room the columns leave.
+                  width: max(_minNameW, size.maxWidth - colsW),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SizedBox(
                         height: _headH,
-                        child: Row(
-                          children: [
-                            for (final c in cols) SizedBox(width: c.$2, child: Center(child: Text(c.$1, style: head))),
-                            const SizedBox(width: 8),
-                          ],
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 14),
+                          child: Align(alignment: Alignment.centerLeft, child: Text('PLAYER', style: head)),
                         ),
                       ),
                       for (final e in entries)
-                        Row(
-                          children: [
-                            for (var i = 0; i < cols.length; i++)
-                              cell(cols[i].$3(e.value), cols[i].$2, bold: i == 0, color: i == 0 ? AppColors.orange : null),
-                          ],
+                        InkWell(
+                          onTap: store.player(e.key) == null || onPlayerTap == null
+                              ? null
+                              : () => onPlayerTap!(store.player(e.key)!),
+                          child: SizedBox(
+                            height: _rowH,
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 12),
+                              child: Row(
+                                children: [
+                                  PlayerAvatar(player: store.player(e.key), size: 26),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      store.player(e.key)?.displayName ?? 'Unknown',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                                    ),
+                                  ),
+                                  if (isMvp == e.key)
+                                    const Padding(
+                                      padding: EdgeInsets.only(left: 2, right: 4),
+                                      child: Icon(Icons.star_rounded, color: AppColors.gold, size: 16),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       Container(
+                        height: _rowH,
                         decoration: BoxDecoration(border: Border(top: BorderSide(color: cs.outlineVariant))),
-                        child: Row(
-                          children: [
-                            for (var i = 0; i < cols.length; i++) cell(cols[i].$3(totals), cols[i].$2, bold: true),
-                          ],
-                        ),
+                        padding: const EdgeInsets.only(left: 14),
+                        alignment: Alignment.centerLeft,
+                        child: Text('TEAM', style: head.copyWith(color: cs.onSurface)),
                       ),
                     ],
                   ),
                 ),
-              ),
-            ],
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          height: _headH,
+                          child: Row(
+                            children: [
+                              for (final c in cols) SizedBox(width: c.$2, child: Center(child: Text(c.$1, style: head))),
+                              const SizedBox(width: 8),
+                            ],
+                          ),
+                        ),
+                        for (final e in entries)
+                          Row(
+                            children: [
+                              for (var i = 0; i < cols.length; i++)
+                                cell(cols[i].$3(e.value), cols[i].$2, bold: i == 0, color: i == 0 ? AppColors.orange : null),
+                            ],
+                          ),
+                        Container(
+                          decoration: BoxDecoration(border: Border(top: BorderSide(color: cs.outlineVariant))),
+                          child: Row(
+                            children: [
+                              for (var i = 0; i < cols.length; i++) cell(cols[i].$3(totals), cols[i].$2, bold: true),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

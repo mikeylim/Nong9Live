@@ -9,11 +9,13 @@ import 'package:nong9live/models/game_day.dart';
 import 'package:nong9live/models/game_event.dart';
 import 'package:nong9live/models/player.dart';
 import 'package:nong9live/models/team.dart';
+import 'package:nong9live/screens/game/game_summary_screen.dart';
 import 'package:nong9live/screens/players/player_detail_screen.dart';
 import 'package:nong9live/screens/players/players_screen.dart';
 import 'package:nong9live/screens/runs/game_day_screen.dart';
 import 'package:nong9live/screens/stats/stats_screen.dart';
 import 'package:nong9live/screens/teams/team_screen.dart';
+import 'package:nong9live/widgets/game_widgets.dart';
 import 'package:provider/provider.dart';
 
 import 'helpers.dart';
@@ -149,6 +151,20 @@ void main() {
       expect(find.text('TEAM RESULTS'), findsOneWidget);
       expect(find.text('+9'), findsOneWidget);
     });
+  });
+
+  testWidgets('the box score has only what is written down for every game', (tester) async {
+    final g = store.allGames.firstWhere((g) => g.gameDayId == dec15.id && g.number == 2);
+    await open(tester, GameSummaryScreen(gameId: g.id));
+    for (final shown in ['PTS', 'AST', '3PM']) {
+      expect(find.text(shown), findsNWidgets(2), reason: shown);
+    }
+    for (final hidden in ['TO', 'PF', 'FG', '3P', 'FT', 'REB']) {
+      expect(find.text(hidden), findsNothing, reason: hidden);
+    }
+    // The table fills the card: the last column ends near its right edge.
+    final card = tester.getRect(find.byType(BoxScoreTable).first);
+    expect(card.right - tester.getRect(find.text('3PM').first).right, inInclusiveRange(8, 40));
   });
 
   testWidgets('the points chart has the dates under it', (tester) async {
