@@ -123,7 +123,7 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
         await Future<void>.delayed(const Duration(milliseconds: 300));
       }
       if (!wanted()) return null;
-      await yt.seekTo(seconds: (m.sec - _pictureLeadIn).clamp(0, double.infinity), allowSeekAhead: true);
+      await yt.jumpTo((m.sec - _pictureLeadIn).clamp(0, double.infinity));
       await yt.playVideo();
       final since = Stopwatch()..start();
       while (wanted() && !covered() && since.elapsed < const Duration(seconds: 20)) {
@@ -162,7 +162,7 @@ class _DraftReviewScreenState extends State<DraftReviewScreen> {
     final yt = _yt;
     if (yt == null) return;
     _stopPictures();
-    await yt.seekTo(seconds: (sec - _leadIn).clamp(0, 1 << 30).toDouble(), allowSeekAhead: true);
+    await yt.jumpTo((sec - _leadIn).clamp(0, 1 << 30).toDouble());
     await yt.playVideo();
   }
 

@@ -118,7 +118,7 @@ class _BasketsScreenState extends State<BasketsScreen> {
       await yt.loadVideoById(videoId: part.videoId, startSeconds: from);
       return;
     }
-    await yt.seekTo(seconds: from, allowSeekAhead: true);
+    await yt.jumpTo(from);
     await yt.playVideo();
   }
 

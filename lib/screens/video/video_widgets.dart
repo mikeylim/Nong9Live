@@ -29,6 +29,16 @@ class GameVideoPlayer extends StatelessWidget {
   }
 }
 
+extension VideoJump on YoutubePlayerController {
+  /// Goes to [seconds]. Use this, not `seekTo`: in a browser the package (6.0.2 to 6.0.4, its last) can't pass on a
+  /// command with two values, and drops it without a word.
+  Future<void> jumpTo(double seconds) async {
+    if (!kIsWeb) return seekTo(seconds: seconds, allowSeekAhead: true);
+    await currentTime; // waits until the player can take commands
+    await webViewController.runJavaScript('player.seekTo($seconds)');
+  }
+}
+
 /// Asks for a YouTube link (prefilled from the clipboard). Null if cancelled.
 Future<VideoLink?> promptVideoLink(BuildContext context, {String titleHint = 'Title (optional)'}) async {
   final urlC = TextEditingController();
