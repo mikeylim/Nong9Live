@@ -26,6 +26,7 @@ const {
 const root = path.resolve(__dirname, '..');
 const dryRun = process.argv.includes('--dry-run');
 const STALE_MS = 45 * 60 * 1000; // a "running" job untouched this long was cut off: run it again
+const UNREADABLE_TRIES = 3; // an answer that isn't the JSON asked for: ask again this many times in all
 const LISTS_PER_DAY = 6; // 2 requests each: leaves part of the free daily allowance (about 20) for new games
 const STEPS_WITH_PHOTOS = new Set(['roster', 'plays']);
 
@@ -132,6 +133,7 @@ async function runJob(crew, ref, job) {
     const out = runStep({ job: plain(job), game: plain(game), photos, names });
     if (out.error) {
       const waits = (job.busyWaits || 0) + 1;
+      const unreadable = (job.unreadable || 0) + 1;
       const update = {
         quota: { state: 'waiting', retryAt: nextQuotaReset().toISOString(),
           message: "Gemini's free daily allowance is used up. This continues by itself after it resets (midnight Pacific time)." },
@@ -139,6 +141,11 @@ async function runJob(crew, ref, job) {
           // Gemini can stay busy for hours: back off to hourly, but don't lose a whole day.
           retryAt: new Date(Date.now() + (waits < 4 ? 15 : 60) * 60 * 1000).toISOString(),
           message: 'Gemini is busy right now. This tries again by itself.' },
+        unreadable: unreadable < UNREADABLE_TRIES
+          ? { state: 'waiting', unreadable, retryAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+            message: "Gemini's answer could not be read. This tries again by itself." }
+          : { state: 'failed', unreadable: 0,
+            message: "Gemini's answer could not be read, several times in a row. Try again later." },
         job: { state: 'failed', message: out.message },
         crash: { state: 'failed', error: out.message,
           message: 'Something went wrong while making the stats. Try again; if it keeps happening, tell the admin.' },
@@ -153,7 +160,7 @@ async function runJob(crew, ref, job) {
     delete result.usage;
     const cost = { requests: increment(usage.length),
       tokens: increment(usage.reduce((a, u) => a + (Number(u.totalTokenCount) || 0), 0)), busyWaits: 0,
-      lastError: deleteField() };
+      unreadable: 0, lastError: deleteField() };
     if (result.draft) {
       await updateDoc(gameRef, { status: 'draft', aiDraft: result.draft, updatedAt: serverTimestamp() });
       // The full play-by-play (rebounds, steals, blocks...) and the close-up answers stay with the job, for

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import json
 from typing import Protocol
 
 from pipeline import (CLIPS_PER_REQUEST, JobError, apply_recheck, build_draft, clip_window, describe_photos_prompt,
@@ -18,6 +19,10 @@ STEP_LABELS = {
 
 class BadRequest(Exception):
     """Gemini refused the request itself (e.g. too many clips in one go)."""
+
+
+class Unreadable(Exception):
+    """Gemini answered, but not with the JSON it was asked for (or with nothing). Asking again usually works."""
 
 
 class Storage(Protocol):
@@ -95,7 +100,10 @@ def run_step(job: dict, storage: Storage, model: Model, now_iso: str) -> dict:
     def ask(parts):
         text, u = model.ask(parts)
         usage.append(u)
-        return parse_json(text)
+        try:
+            return parse_json(text)
+        except json.JSONDecodeError as e:
+            raise Unreadable(f'{e}; {len(text)} characters, starting {text[:200]!r}') from e
 
     if step == 'roster':
         sides = [list(t.get('playerIds') or []) for t in game['teams']]

@@ -23,6 +23,13 @@ def test_a_step_and_its_failures():
     assert step_cli.run({'job': job, 'game': game()}, Model(Busy('503')))['error'] == 'busy'
     assert step_cli.run({'job': job, 'game': game(videos=[])}, Model(PLAYS)) == {
         'error': 'job', 'message': "This game has no video yet. Add its YouTube link on the game's page first."}
+    for text in ('', 'Sorry, I cannot watch this video.', '{"events": ['):
+        class Odd:
+            def ask(self, parts):
+                return text, {}
+
+        out = step_cli.run({'job': job, 'game': game()}, Odd())
+        assert out['error'] == 'unreadable' and repr(text) in out['message'], 'asked again, not given up on'
     crash = step_cli.run({'job': job, 'game': game()}, Model({'events': 'not a list'}))
     assert crash['error'] in ('crash', 'job')
 

@@ -3,7 +3,8 @@
 
 stdin:  {"job": {...}, "game": {...}, "photos": {"<playerId>": [["front", "<base64 jpeg>"], ...]},
          "names": {"<playerId>": "<name>"}}   (names only for a 'listOnly' job)
-stdout: {"ok": {...the step's result...}} or {"error": "quota" | "busy" | "job" | "crash", "message": "..."}
+stdout: {"ok": {...the step's result...}}
+        or {"error": "quota" | "busy" | "unreadable" | "job" | "crash", "message": "..."}
 
 Needs GEMINI_API_KEY in the environment. Uses only the standard library. Prints nothing but the result:
 the worker's logs can be public.
@@ -45,6 +46,8 @@ def run(data: dict, model) -> dict:
         return {'error': 'quota', 'message': str(e)[:300]}
     except Busy as e:
         return {'error': 'busy', 'message': str(e)[:300]}
+    except jobs.Unreadable as e:
+        return {'error': 'unreadable', 'message': str(e)[:500]}
     except JobError as e:
         return {'error': 'job', 'message': str(e)}
     except Exception:  # noqa: BLE001 - reported to the worker, which stores it with the job
