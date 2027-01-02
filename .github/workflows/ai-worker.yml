@@ -25,6 +25,8 @@ jobs:
       group: ai-worker
       cancel-in-progress: false
     timeout-minutes: 180 # about 20 minutes a game, and several can be waiting
+    outputs:
+      finished: ${{ steps.end.outputs.at }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,6 +44,9 @@ jobs:
           NONG9_STATS_PASSWORD: ${{ secrets.NONG9_STATS_PASSWORD }}
           NODE_PATH: tool/rules-test/node_modules
         run: node worker/run_ai_jobs.cjs
+      - id: end
+        if: always()
+        run: echo "at=$(date +%s)" >> "$GITHUB_OUTPUT"
 
   again:
     needs: run
@@ -59,7 +64,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          FINISHED: ${{ needs.run.outputs.finished || 0 }}
         run: |
+          if [ $(( $(date +%s) - FINISHED )) -lt 50 ]; then
+            echo "There was no pause: the ai-worker-pause environment has lost its wait timer. Leaving it to the schedule."
+            exit 0
+          fi
           newest=$(gh run list --workflow ai-worker.yml --branch main --limit 1 --json databaseId --jq '.[0].databaseId')
           if [ "$newest" = "$GITHUB_RUN_ID" ]; then
             gh workflow run ai-worker.yml --ref main
