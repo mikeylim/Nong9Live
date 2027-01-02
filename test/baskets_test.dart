@@ -25,6 +25,8 @@ class _Jobs implements AiJobBackend {
   @override
   Stream<AiJob?> watch(String gameId) => Stream.value(job);
   @override
+  Stream<Map<String, AiJob>> watchAll() => const Stream.empty();
+  @override
   Future<void> request(String gameId, {required String videoId}) async {}
   @override
   Future<void> cancel(String gameId) async => cancelled.add(gameId);

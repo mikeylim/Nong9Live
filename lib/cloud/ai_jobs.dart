@@ -78,6 +78,9 @@ class AiJob {
 abstract class AiJobBackend {
   Stream<AiJob?> watch(String gameId);
 
+  /// Every game's job, by game id.
+  Stream<Map<String, AiJob>> watchAll();
+
   /// Asks for stats from the game's video (again, if a job failed).
   Future<void> request(String gameId, {required String videoId});
 
@@ -90,12 +93,16 @@ class FirestoreAiJobs implements AiJobBackend {
   final FirebaseFirestore db;
   final String crewId;
 
-  DocumentReference<Map<String, dynamic>> _doc(String gameId) =>
-      db.collection('crews').doc(crewId).collection('aiJobs').doc(gameId);
+  CollectionReference<Map<String, dynamic>> get _all => db.collection('crews').doc(crewId).collection('aiJobs');
+  DocumentReference<Map<String, dynamic>> _doc(String gameId) => _all.doc(gameId);
 
   @override
   Stream<AiJob?> watch(String gameId) =>
       _doc(gameId).snapshots().map((s) => s.exists ? AiJob.fromJson(gameId, s.data()!) : null);
+
+  @override
+  Stream<Map<String, AiJob>> watchAll() =>
+      _all.snapshots().map((s) => {for (final d in s.docs) d.id: AiJob.fromJson(d.id, d.data())});
 
   @override
   Future<void> request(String gameId, {required String videoId}) => _doc(gameId).set({

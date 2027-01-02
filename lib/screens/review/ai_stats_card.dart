@@ -57,8 +57,8 @@ class _AiStatsCardState extends State<AiStatsCard> {
         title: 'Make stats with AI?',
         message:
             'The AI watches this game\'s video and drafts every basket, scorer and assist for a scorekeeper '
-            'to check. It can take a few hours to start, then 10–20 minutes; you can close the app. The video has to '
-            'be public on YouTube.\n\nCheck the shirts against the video: $_matchup.',
+            'to check. It usually starts within 20 minutes, then takes 10–20 more; you can close the app. The video '
+            'has to be public on YouTube.\n\nCheck the shirts against the video: $_matchup.',
         confirmLabel: 'Start',
       );
       if (!ok || !mounted) return;
@@ -164,7 +164,7 @@ class _AiStatsCardState extends State<AiStatsCard> {
             return card(
               title: 'Waiting for the AI to start',
               body:
-                  'It can take a few hours to start, then 10–20 minutes. You can leave this screen; the draft shows up '
+                  'It usually starts within 20 minutes, then takes 10–20 more. You can leave this screen; the draft shows up '
                   'here when it\'s ready.\n$_matchup.',
               progress: ClipRRect(
                 borderRadius: BorderRadius.circular(6),

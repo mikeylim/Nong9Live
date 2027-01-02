@@ -40,6 +40,8 @@ class FakeAiJobs implements AiJobBackend {
   }
 
   @override
+  Stream<Map<String, AiJob>> watchAll() => const Stream.empty();
+  @override
   Future<void> request(String gameId, {required String videoId}) async => requests.add((gameId, videoId));
   final cancelled = <String>[];
   @override

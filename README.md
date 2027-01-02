@@ -70,6 +70,9 @@ MVP), and all stats recalculate.
   **Done** when you've finished that game: it counts from then on, and averages
   only use the games that are done. They're hidden everywhere until you turn
   them on in Settings.
+- **Left to check** (scorekeepers, on the Runs page) lists every game that still
+  needs its rebounds, steals and blocks, with how many plays are left in each,
+  the shortest first.
 
 ### Ref mode
 
@@ -178,8 +181,8 @@ everything.
 
 1. A scorekeeper adds a game's YouTube link, checks the line-ups and shirts, and
    taps **Make stats with AI**. The video has to be public.
-2. The app queues a job in Firestore. A scheduled GitHub Actions workflow
-   (`.github/workflows/ai-worker.yml`) picks it up.
+2. The app queues a job in Firestore. A GitHub Actions workflow
+   (`.github/workflows/ai-worker.yml`) looks for new jobs about every 15 minutes.
 3. Gemini watches the video in steps: who's who, the play-by-play, then a
    close-up re-check of each basket.
 4. The result comes back as an **AI draft**. A scorekeeper jumps to each basket
@@ -209,8 +212,13 @@ visible only to admins and scorekeepers, and are deleted after 30 days. On
 Gemini's free plan, Google may use what it's sent to improve its products.
 
 **Limits:** the free plan covers a few games a day; the rest wait and continue
-by themselves. GitHub can also start the schedule late, so a draft can take a few
-hours.
+by themselves.
+
+**Keeping the worker going:** GitHub skips most runs of a frequent schedule, so
+each round of the workflow starts the next one after a pause. The pause is a
+15-minute wait timer on the `ai-worker-pause` environment (repository Settings →
+Environments; without the timer, only the schedule is left). An hourly schedule
+starts it again if a round is lost. `gh workflow disable ai-worker.yml` stops it.
 
 **Setup:** add three repository secrets, `GEMINI_API_KEY`, `NONG9_STATS_LOGIN`
 and `NONG9_STATS_PASSWORD` (a shared scorekeeper login; the worker serves the
@@ -326,6 +334,7 @@ The main change in each version. Full notes are on the
 
 | Version | Date | What's new |
 |---|---|---|
+| 1.22 | Jan 1, 2027 | **Left to check:** a list of the games that still need their rebounds, steals and blocks, the shortest first. AI stats start within about 20 minutes instead of a few hours. |
 | 1.21 | Dec 29, 2026 | **Check the AI's rebounds, steals and blocks** instead of tagging a game from scratch: the video jumps from play to play and one tap says who it was. The tagging screen shows what counts as a rebound. |
 | 1.20 | Dec 29, 2026 | **Tag rebounds, steals and blocks** while a game's video plays. Games nobody has tagged are left out of those averages. On the website, tapping a play now jumps to it in the video. |
 | 1.19 | Dec 28, 2026 | **Who's who** in an AI draft shows pictures of each player, taken from the video. A sub who isn't in the line-up can be added there. Win rates on the Teams page. |

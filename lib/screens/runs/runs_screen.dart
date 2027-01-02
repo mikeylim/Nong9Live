@@ -13,6 +13,7 @@ import '../../widgets/common.dart';
 import '../../widgets/game_widgets.dart';
 import '../game/game_summary_screen.dart';
 import '../game/live_game_screen.dart';
+import '../game/to_check_screen.dart';
 import '../players/player_detail_screen.dart';
 import '../settings/settings_screen.dart';
 import 'game_day_form.dart';
@@ -53,6 +54,10 @@ class RunsScreen extends StatelessWidget {
                   : _TodayCard(day: today),
             ),
           ),
+          if (ToCheckCard.fits(store))
+            const SliverToBoxAdapter(
+              child: Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 0), child: ToCheckCard()),
+            ),
           if (store.allGames.any((g) => g.isFinished))
             SliverToBoxAdapter(
               child: _Highlights(store: store, stats: stats),
