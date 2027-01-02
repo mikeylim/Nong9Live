@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nong9live/data/app_store.dart';
+import 'package:nong9live/logic/format.dart';
 import 'package:nong9live/logic/play_style.dart';
 import 'package:nong9live/logic/stats.dart';
 import 'package:nong9live/models/app_settings.dart';
@@ -102,7 +103,9 @@ void main() {
   group('team page', () {
     testWidgets('games sit under the date they were played, newest first, with the night\'s record', (tester) async {
       await open(tester, TeamScreen(teamId: t['Dark']!.id));
-      final late = tester.getTopLeft(find.text('Tue, Dec 15')).dy, early = tester.getTopLeft(find.text('Tue, Dec 8')).dy;
+      // With the year once it's over.
+      double top(GameDay day) => tester.getTopLeft(find.text(formatDayYear(day.date))).dy;
+      final late = top(dec15), early = top(dec8);
       expect(late, lessThan(early));
       expect(find.text('2–0'), findsOneWidget);
       expect(find.text('0–1'), findsOneWidget);
