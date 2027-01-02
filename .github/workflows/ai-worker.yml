@@ -1,4 +1,10 @@
-# Runs "Make stats with AI" jobs every 10 minutes: the free-plan stand-in for a Cloud Function.
+# Runs "Make stats with AI" jobs about every 15 minutes: the free-plan stand-in for a Cloud Function.
+#
+# GitHub starts scheduled runs late and skips most of them, so each round starts the next one itself. In between, the
+# `again` job waits in the `ai-worker-pause` environment (Settings > Environments, a 15-minute wait timer), which
+# doesn't keep a machine busy. The schedule only gets things going again if a round was lost. To stop it all:
+# gh workflow disable ai-worker.yml
+#
 # It needs three repository secrets: GEMINI_API_KEY, NONG9_STATS_LOGIN and NONG9_STATS_PASSWORD (a
 # scorekeeper login; the worker serves the crews that login is in). Without them it does nothing. The
 # logs show only counts and step names, because workflow logs in a public repository are public.
@@ -6,12 +12,8 @@ name: AI stats worker
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '23 * * * *' # not on the hour, when GitHub is busiest
   workflow_dispatch:
-
-concurrency:
-  group: ai-worker
-  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -19,6 +21,9 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
+    concurrency: # one worker at a time; a round that is only waiting doesn't hold this up
+      group: ai-worker
+      cancel-in-progress: false
     timeout-minutes: 180 # about 20 minutes a game, and several can be waiting
     steps:
       - uses: actions/checkout@v4
@@ -37,3 +42,27 @@ jobs:
           NONG9_STATS_PASSWORD: ${{ secrets.NONG9_STATS_PASSWORD }}
           NODE_PATH: tool/rules-test/node_modules
         run: node worker/run_ai_jobs.cjs
+
+  again:
+    needs: run
+    if: ${{ !cancelled() }} # also after a round that failed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: ai-worker-pause
+      deployment: false
+    permissions:
+      actions: write
+    steps:
+      # A newer round (from the schedule, or started by hand) carries on by itself: two would double up for good.
+      - name: Start the next round
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          newest=$(gh run list --workflow ai-worker.yml --branch main --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ "$newest" = "$GITHUB_RUN_ID" ]; then
+            gh workflow run ai-worker.yml --ref main
+          else
+            echo "A newer round is already going."
+          fi

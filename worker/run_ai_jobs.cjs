@@ -7,7 +7,7 @@
 // A job with listOnly is for a finished game: it only gets the list of rebounds, steals and blocks to check, and
 // the game is never written. Those wait until no new game needs the AI (tool/ai/queue_lists.cjs asks for them).
 //
-// Runs every 10 minutes in GitHub Actions (.github/workflows/ai-worker.yml), or on a Mac:
+// Runs about every 15 minutes in GitHub Actions (.github/workflows/ai-worker.yml), or on a Mac:
 //   NODE_PATH=tool/rules-test/node_modules node worker/run_ai_jobs.cjs [--dry-run]
 // Settings come from the environment, or from .env on a Mac: GEMINI_API_KEY, NONG9_STATS_LOGIN and
 // NONG9_STATS_PASSWORD. It works for every crew that login belongs to (NONG9_INVITE_CODE, if set,
